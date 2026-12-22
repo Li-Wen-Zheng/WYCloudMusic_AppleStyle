@@ -1486,6 +1486,7 @@ async function playTrackAt(index, autoplay = true, startOffsetSec = 0) {
   state.commentsDirty = true;
   state.audioRetriedNocache = false;
   state.trackPlayable = true;
+  state.trackPlayError = "";
   state.trackCached = false;
   if (state.immersiveOpen && state.playerSubView === "comments") renderComments();
   if (state.immersiveOpen && state.playerSubView === "queue") renderQueue();
@@ -1544,6 +1545,7 @@ async function playTrackAt(index, autoplay = true, startOffsetSec = 0) {
 
   if (urlRes?.ok && (urlRes.cached || urlRes.url)) {
     state.trackPlayable = true;
+    state.trackPlayError = "";
     state.trackCached = !!urlRes.cached;
     const qs = urlRes.cached
       ? `id=${track.id}&level=${level}`
@@ -1569,10 +1571,11 @@ async function playTrackAt(index, autoplay = true, startOffsetSec = 0) {
     }
   } else {
     state.trackPlayable = false;
+    state.trackPlayError = urlRes?.error || "暂无播放权限";
     state.trackCached = false;
     audio.clearLocalAudio();
     setPlaying(false);
-    showToast(urlRes?.error || "暂无播放权限", 2600);
+    showToast(state.trackPlayError, 2600);
   }
   updateProgressUI(state.duration, true);
 }
@@ -1584,7 +1587,7 @@ function updateLyricChip() {
 
 function setPlaying(val) {
   if (val && !state.trackPlayable && currentTrack()?.source !== "demo" && !currentTrack()?.isLocal) {
-    showToast("当前歌曲暂无播放权限，请切换其他歌曲");
+    showToast(state.trackPlayError || "当前歌曲暂无播放权限，请切换其他歌曲");
     val = false;
   }
   state.isPlaying = val;

@@ -64,12 +64,14 @@ pub struct NeteaseClient {
 impl NeteaseClient {
     pub fn new(cache: CacheManager) -> Self {
         let http = Client::builder()
+            .no_proxy()
             .timeout(Duration::from_secs(12))
             .pool_max_idle_per_host(12)
             .user_agent(UA_WEB)
             .build()
             .expect("http client");
         let proxy_http = Client::builder()
+            .no_proxy()
             .timeout(Duration::from_secs(20))
             .pool_max_idle_per_host(24)
             .user_agent(UA_WEB)
@@ -760,30 +762,38 @@ impl NeteaseClient {
             }
         }
         let encode_type = if matches!(lvl, "lossless" | "hires") { "flac" } else { "aac" };
-        if let Ok(res) = self.eapi(
+        let mut saw_api_no_url = false;
+        let mut last_err: Option<String> = None;
+        match self.eapi(
             "/api/song/enhance/player/url/v1",
             json!({ "ids": format!("[{}]", song_id), "level": lvl, "encodeType": encode_type }),
         ) {
-            if let Some(d) = res.get("data").and_then(|v| v.as_array()).and_then(|a| a.first()) {
-                let raw_url = d.get("url").and_then(|v| v.as_str()).unwrap_or("");
-                if !raw_url.is_empty() {
-                    let ft = d.get("freeTrialInfo").cloned().unwrap_or(Value::Null);
-                    let out = json!({
-                        "ok": true,
-                        "url": raw_url.replace("http://", "https://"),
-                        "br": d.get("br").and_then(|v| v.as_i64()).unwrap_or(0),
-                        "type": d.get("type").and_then(|v| v.as_str()).unwrap_or(""),
-                        "level": d.get("level").and_then(|v| v.as_str()).unwrap_or(lvl),
-                        "size": d.get("size").and_then(|v| v.as_i64()).unwrap_or(0),
-                        "time": d.get("time").and_then(|v| v.as_i64()).unwrap_or(0),
-                        "freeTrialInfo": ft,
-                        "isTrial": !ft.is_null(),
-                        "cached": false,
-                    });
-                    insert_timed(&mut self.state.write().url_cache, ck, out.clone(), Duration::from_secs(600), 256);
-                    return out;
+            Ok(res) => {
+                if let Some(arr) = res.get("data").and_then(|v| v.as_array()) {
+                    if let Some(d) = arr.first() {
+                        let raw_url = d.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                        if !raw_url.is_empty() {
+                            let ft = d.get("freeTrialInfo").cloned().unwrap_or(Value::Null);
+                            let out = json!({
+                                "ok": true,
+                                "url": raw_url.replace("http://", "https://"),
+                                "br": d.get("br").and_then(|v| v.as_i64()).unwrap_or(0),
+                                "type": d.get("type").and_then(|v| v.as_str()).unwrap_or(""),
+                                "level": d.get("level").and_then(|v| v.as_str()).unwrap_or(lvl),
+                                "size": d.get("size").and_then(|v| v.as_i64()).unwrap_or(0),
+                                "time": d.get("time").and_then(|v| v.as_i64()).unwrap_or(0),
+                                "freeTrialInfo": ft,
+                                "isTrial": !ft.is_null(),
+                                "cached": false,
+                            });
+                            insert_timed(&mut self.state.write().url_cache, ck, out.clone(), Duration::from_secs(600), 256);
+                            return out;
+                        }
+                    }
+                    saw_api_no_url = true;
                 }
             }
+            Err(e) => last_err = Some(e),
         }
         let br = match lvl {
             "standard" => 128000,
@@ -791,33 +801,39 @@ impl NeteaseClient {
             "lossless" | "hires" => 999000,
             _ => 320000,
         };
-        if let Ok(res) = self.weapi(
+        match self.weapi(
             "song/enhance/player/url",
             json!({ "ids": format!("[{}]", song_id), "br": br }),
             false,
         ) {
-            if let Some(d) = res.get("data").and_then(|v| v.as_array()).and_then(|a| a.first()) {
-                let raw_url = d.get("url").and_then(|v| v.as_str()).unwrap_or("");
-                if !raw_url.is_empty() {
-                    let ft = d.get("freeTrialInfo").cloned().unwrap_or(Value::Null);
-                    let out = json!({
-                        "ok": true,
-                        "url": raw_url.replace("http://", "https://"),
-                        "br": d.get("br").and_then(|v| v.as_i64()).unwrap_or(0),
-                        "type": d.get("type").and_then(|v| v.as_str()).unwrap_or(""),
-                        "level": lvl,
-                        "size": d.get("size").and_then(|v| v.as_i64()).unwrap_or(0),
-                        "time": d.get("time").and_then(|v| v.as_i64()).unwrap_or(0),
-                        "freeTrialInfo": ft,
-                        "isTrial": !ft.is_null(),
-                        "cached": false,
-                    });
-                    insert_timed(&mut self.state.write().url_cache, ck, out.clone(), Duration::from_secs(600), 256);
-                    return out;
+            Ok(res) => {
+                if let Some(arr) = res.get("data").and_then(|v| v.as_array()) {
+                    if let Some(d) = arr.first() {
+                        let raw_url = d.get("url").and_then(|v| v.as_str()).unwrap_or("");
+                        if !raw_url.is_empty() {
+                            let ft = d.get("freeTrialInfo").cloned().unwrap_or(Value::Null);
+                            let out = json!({
+                                "ok": true,
+                                "url": raw_url.replace("http://", "https://"),
+                                "br": d.get("br").and_then(|v| v.as_i64()).unwrap_or(0),
+                                "type": d.get("type").and_then(|v| v.as_str()).unwrap_or(""),
+                                "level": lvl,
+                                "size": d.get("size").and_then(|v| v.as_i64()).unwrap_or(0),
+                                "time": d.get("time").and_then(|v| v.as_i64()).unwrap_or(0),
+                                "freeTrialInfo": ft,
+                                "isTrial": !ft.is_null(),
+                                "cached": false,
+                            });
+                            insert_timed(&mut self.state.write().url_cache, ck, out.clone(), Duration::from_secs(600), 256);
+                            return out;
+                        }
+                    }
+                    saw_api_no_url = true;
                 }
             }
+            Err(e) => last_err = Some(e),
         }
-        json!({ "ok": false, "error": "该歌曲暂无播放版权或需要开通相应会员权限", "cached": false })
+        song_url_failure(saw_api_no_url, last_err.as_deref())
     }
 
     pub fn get_lyrics(&self, song_id: i64) -> JsonBody {
@@ -1201,6 +1217,53 @@ fn playlist_partial_details_preserve_order_and_duplicates() {
     let complete = json!({"trackIds":[{"id":3}],"tracks":[{"id":3},{"id":4}]});
     assert_eq!(playlist_songs(&complete, 1, &liked, |_| unreachable!()).len(), 1);
     assert_eq!(playlist_songs(&json!({"tracks":[{"id":3}]}), 1, &liked, |_| unreachable!())[0]["id"], 3);
+}
+
+fn song_url_failure(saw_api_no_url: bool, last_err: Option<&str>) -> Value {
+    if !saw_api_no_url {
+        if let Some(err) = last_err {
+            let low = err.to_ascii_lowercase();
+            let reason = if low.contains("timed out") || low.contains("timeout") {
+                "请求超时，请检查网络连接"
+            } else if low.contains("dns") || low.contains("resolve") {
+                "DNS 解析失败，请检查网络连接"
+            } else if low.contains("connect") || low.contains("refused") {
+                "网络连接失败（无法连接网易云服务器）"
+            } else if low.contains("error decoding response body") {
+                "接口返回异常，请稍后重试"
+            } else {
+                "网络请求失败，请检查网络连接"
+            };
+            return json!({
+                "ok": false,
+                "error": format!("获取播放地址失败：{}", reason),
+                "networkError": true,
+                "cached": false,
+            });
+        }
+    }
+    json!({
+        "ok": false,
+        "error": "该歌曲暂无播放版权或需要开通相应会员权限",
+        "networkError": false,
+        "cached": false,
+    })
+}
+
+#[cfg(test)]
+#[test]
+fn song_url_failure_distinguishes_network_from_permission() {
+    let conn = song_url_failure(false, Some("error sending request: tcp connect error: refused"));
+    assert_eq!(conn["networkError"], true);
+    assert!(conn["error"].as_str().unwrap().contains("网络连接失败"));
+
+    let timeout = song_url_failure(false, Some("operation timed out"));
+    assert_eq!(timeout["networkError"], true);
+    assert!(timeout["error"].as_str().unwrap().contains("请求超时"));
+
+    let perm = song_url_failure(true, Some("error decoding response body"));
+    assert_eq!(perm["networkError"], false);
+    assert!(perm["error"].as_str().unwrap().contains("暂无播放版权"));
 }
 
 #[cfg(test)]
