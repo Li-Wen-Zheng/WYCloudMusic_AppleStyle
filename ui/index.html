@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-lyric-style="apple">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apple 网易云 · Liquid Glass</title>
+  <script>
+    if (new URLSearchParams(location.search).get("desktop") === "1") {
+      document.documentElement.classList.add("is-desktop");
+    }
+  </script>
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" id="customSkinLink" href="/api/skin/custom.css" />
+</head>
+<body>
+  <!-- Pure GPU CSS radial-gradient ambient background (0 canvas draws, 0 texture uploads!) -->
+  <div class="bg-stage" aria-hidden="true">
+    <div class="bg-ambient-layer bg-layer-a"></div>
+    <div class="bg-ambient-layer bg-layer-b"></div>
+    <div class="bg-vignette"></div>
+    <div class="bg-noise"></div>
+  </div>
+
+  <main class="app-shell" id="appShell">
+    <!-- ========== LEFT SIDEBAR (macOS Apple Music Style) ========== -->
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand" data-drag-region>
+        <span class="brand-title">网易云音乐</span>
+      </div>
+
+      <form class="sidebar-search" id="sidebarSearchForm" role="search">
+        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"></circle>
+          <line x1="20" y1="20" x2="16.2" y2="16.2"></line>
+        </svg>
+        <input id="sidebarSearchInput" type="search" placeholder="搜索" autocomplete="off" />
+      </form>
+
+      <nav class="sidebar-nav" aria-label="主导航">
+        <button class="nav-item active" data-app-view="home">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="9"></circle>
+            <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"></polygon>
+          </svg>
+          <span>发现音乐</span>
+          <span class="nav-dot"></span>
+        </button>
+
+        <button class="nav-item" data-app-view="daily">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="17" rx="3"></rect>
+            <line x1="8" y1="2.5" x2="8" y2="6"></line>
+            <line x1="16" y1="2.5" x2="16" y2="6"></line>
+            <line x1="3" y1="9.5" x2="21" y2="9.5"></line>
+          </svg>
+          <span>每日推荐</span>
+        </button>
+
+        <button class="nav-item" id="roamNavBtn">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="2.2" fill="currentColor"></circle>
+            <path d="M16.24 7.76a6 6 0 0 1 0 8.49"></path>
+            <path d="M7.76 16.24a6 6 0 0 1 0-8.49"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            <path d="M4.93 19.07a10 10 0 0 1 0-14.14"></path>
+          </svg>
+          <span>私人漫游</span>
+        </button>
+
+        <button class="nav-item" id="likedNavBtn">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+          <span>我的收藏</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-divider-label">歌单</div>
+      <div class="sidebar-playlists" id="sidebarPlaylists">
+        <div class="sidebar-hint">加载中…</div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="account-row" id="accountBtn" title="账号 / 扫码登录">
+          <span class="account-avatar" id="accountAvatar">云</span>
+          <span class="account-name" id="accountName">登录</span>
+        </button>
+        <div class="sidebar-utils">
+          <button class="util-icon-btn" id="themeBtn" title="切换主题：深色 / 浅色 / 毛玻璃">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <circle cx="12" cy="12" r="4"></circle>
+              <line x1="12" y1="2.5" x2="12" y2="5"></line>
+              <line x1="12" y1="19" x2="12" y2="21.5"></line>
+              <line x1="4.8" y1="4.8" x2="6.6" y2="6.6"></line>
+              <line x1="17.4" y1="17.4" x2="19.2" y2="19.2"></line>
+              <line x1="2.5" y1="12" x2="5" y2="12"></line>
+              <line x1="19" y1="12" x2="21.5" y2="12"></line>
+            </svg>
+          </button>
+          <button class="util-icon-btn" id="pinBtn" title="窗口置顶">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 17v5"></path>
+              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76z"></path>
+            </svg>
+          </button>
+          <button class="util-icon-btn" id="settingsBtn" title="外观、歌词与皮肤设置">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"></circle>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ========== RIGHT MAIN CONTENT AREA ========== -->
+    <div class="main-area">
+      <!-- Subtle top drag region + Windows-style caption controls (top-right) -->
+      <div class="main-topbar" data-drag-region>
+        <div class="win-controls" aria-label="窗口控制">
+          <button class="win-btn win-min" id="winMinBtn" title="最小化" aria-label="最小化">
+            <svg viewBox="0 0 12 12" width="11" height="11"><line x1="1.5" y1="6" x2="10.5" y2="6" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+          <button class="win-btn win-max" id="winMaxBtn" title="最大化 / 还原" aria-label="最大化">
+            <svg viewBox="0 0 12 12" width="10" height="10" fill="none"><rect x="1.5" y="1.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>
+          </button>
+          <button class="win-btn win-close" id="winCloseBtn" title="关闭窗口" aria-label="关闭窗口">
+            <svg viewBox="0 0 12 12" width="11" height="11"><line x1="2" y1="2" x2="10" y2="10" stroke="currentColor" stroke-width="1.25"/><line x1="10" y1="2" x2="2" y2="10" stroke="currentColor" stroke-width="1.25"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="main-views">
+        <!-- 1. Home ("现在就听" — matches reference editorial design) -->
+        <section class="app-view active" id="viewHome">
+          <div class="browse-scroll">
+            <h1 class="page-hero-title">现在就听</h1>
+
+            <div class="hero-cards-row">
+              <div class="hero-feature-card has-photo" id="heroRadarCard" role="button" tabindex="0">
+                <img id="heroRadarImg" src="hero_radar.jpg" alt="" decoding="async" onerror="this.style.display='none';this.parentElement.classList.remove('has-photo')" />
+                <div class="hero-scrim"></div>
+                <div class="hero-card-label">雷达私享 · 专属推荐</div>
+                <span class="hero-play-circle" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg>
+                </span>
+              </div>
+
+              <div class="hero-feature-card" id="heroCityCard" role="button" tabindex="0">
+                <img src="hero_city.jpg" alt="" decoding="async" onerror="this.style.display='none'" />
+                <div class="hero-scrim"></div>
+                <div class="hero-card-label">今日热点 · 城市晚风</div>
+                <span class="hero-play-circle" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg>
+                </span>
+              </div>
+            </div>
+
+            <div class="browse-section">
+              <div class="section-head">
+                <h2>精选歌单</h2>
+                <button class="text-link-btn" id="viewAllPlaylistsBtn">查看全部 ›</button>
+              </div>
+              <div class="playlist-row-5" id="homePlaylistsGrid"></div>
+            </div>
+
+            <div class="browse-section" id="homeMoreSection">
+              <div class="section-head">
+                <h2 id="homeDailyTitle">热门单曲</h2>
+                <button class="text-link-btn" id="playAllDailyBtn">播放全部 ›</button>
+              </div>
+              <div class="track-table" id="homeDailyList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Daily Recommendations / All Playlists -->
+        <section class="app-view" id="viewDaily">
+          <div class="browse-scroll">
+            <div class="section-head">
+              <h1 class="page-hero-title" id="dailyViewTitle" style="margin:0;">每日推荐</h1>
+              <button class="section-action-btn primary" id="dailyPlayAllBtn">播放全部</button>
+            </div>
+            <div class="track-table" id="dailyTrackList"></div>
+          </div>
+        </section>
+
+        <!-- 3. Playlist Detail -->
+        <section class="app-view" id="viewPlaylist">
+          <div class="browse-scroll" id="playlistDetailWrap">
+            <div class="empty-state">选择左侧歌单查看曲目。</div>
+          </div>
+        </section>
+
+        <!-- 4. All Featured Playlists Grid -->
+        <section class="app-view" id="viewAllPlaylists">
+          <div class="browse-scroll">
+            <div class="section-head">
+              <h1 class="page-hero-title" style="margin:0;">精选歌单</h1>
+              <button class="text-link-btn" id="backHomeFromAllBtn">‹ 返回</button>
+            </div>
+            <div class="playlist-grid" id="allPlaylistsGrid"></div>
+          </div>
+        </section>
+
+        <!-- 5. Search -->
+        <section class="app-view" id="viewSearch">
+          <div class="browse-scroll">
+            <div class="section-head">
+              <h1 class="page-hero-title" id="searchTitle" style="margin:0;">搜索</h1>
+              <div class="search-tabs">
+                <button class="search-tab-btn active" data-search-type="1">单曲</button>
+                <button class="search-tab-btn" data-search-type="1000">歌单</button>
+              </div>
+            </div>
+            <div id="searchResultsWrap">
+              <div class="empty-state">在左侧搜索框输入歌曲、歌手或歌单关键词后按回车。</div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sleek Floating Bottom Player Capsule (Liquid Glass pill, dead-balanced 3-column) -->
+      <div class="dock-player" id="dockPlayer">
+        <div class="dock-left" id="dockOpenPlayerBtn" title="打开沉浸歌词 (L)">
+          <div class="dock-cover-wrap">
+            <img class="dock-cover" id="miniCover" alt="" src="" decoding="async" />
+            <span class="dock-cover-hint" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+            </span>
+          </div>
+          <div class="dock-meta">
+            <div class="dock-title" id="miniTitle">城市晚风</div>
+            <div class="dock-artist" id="miniArtist">晚风电台</div>
+          </div>
+        </div>
+
+        <div class="dock-center">
+          <div class="dock-btns">
+            <button class="dock-ctrl sub" id="miniShuffleBtn" title="随机播放">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            </button>
+            <button class="dock-ctrl" id="miniPrevBtn" title="上一首 (Ctrl+←)">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M11 12L20 6v12l-9-6zM4 6h2.2v12H4V6z"/></svg>
+            </button>
+            <button class="dock-ctrl dock-play" id="miniPlayBtn" title="播放 / 暂停 (Space)">
+              <svg id="miniIconPlay" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="margin-left:1.5px;"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg>
+              <svg id="miniIconPause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="display:none;"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg>
+            </button>
+            <button class="dock-ctrl" id="miniNextBtn" title="下一首 (Ctrl+→)">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M13 12L4 6v12l9-6zm4.8-6H20v12h-2.2V6z"/></svg>
+            </button>
+            <button class="dock-ctrl sub" id="miniRepeatBtn" title="循环播放">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            </button>
+          </div>
+          <div class="dock-progress">
+            <span class="dock-time" id="miniCurTime">0:00</span>
+            <div class="dock-track" id="miniProgressTrack" role="slider" aria-label="播放进度">
+              <div class="dock-track-rail"><div class="dock-fill" id="miniProgressFill"></div></div>
+              <span class="dock-knob" id="dockProgressKnob"></span>
+            </div>
+            <span class="dock-time" id="miniDurTime">0:00</span>
+          </div>
+        </div>
+
+        <div class="dock-right">
+          <button class="dock-ctrl dock-heart" id="miniHeartBtn" title="红心收藏">
+            <svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+          </button>
+          <button class="dock-ctrl dock-lyric-txt" id="miniLyricsBtn" title="沉浸歌词 (L)">词</button>
+          <button class="dock-ctrl" id="miniCommentsBtn" title="查看热评">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button class="dock-ctrl" id="miniQueueBtn" title="播放队列">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
+          </button>
+          <div class="dock-vol">
+            <button class="dock-ctrl vol-toggle-btn" id="dockMuteBtn" title="静音 (M)">
+              <svg class="vol-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+              <svg class="vol-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none"/><line x1="16" y1="9" x2="21" y2="15"/><line x1="21" y1="9" x2="16" y2="15"/></svg>
+            </button>
+            <div class="dock-vol-track" id="dockVolTrack" role="slider" aria-label="音量">
+              <div class="dock-track-rail"><div class="dock-vol-fill" id="dockVolFill"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========== FULL-WINDOW IMMERSIVE PLAYER OVERLAY ========== -->
+    <section class="immersive-overlay" id="immersiveOverlay" aria-hidden="true">
+      <header class="immersive-header" data-drag-region>
+        <div class="immersive-left-ctrl">
+          <button class="imm-back-btn" id="immBackBtn" title="返回主页 (Esc)">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            <span>返回</span>
+          </button>
+        </div>
+
+        <div class="segmented-control imm-seg" data-active="lyrics" role="tablist" aria-label="沉浸视图切换">
+          <span class="seg-thumb" aria-hidden="true"></span>
+          <button class="seg-btn active" id="subViewLyricsBtn" data-sub="lyrics" role="tab" aria-selected="true">歌词</button>
+          <button class="seg-btn" id="subViewQueueBtn" data-sub="queue" role="tab" aria-selected="false">队列</button>
+          <button class="seg-btn" id="subViewCommentsBtn" data-sub="comments" role="tab" aria-selected="false">评论</button>
+        </div>
+
+        <div class="immersive-right-ctrl">
+          <button class="icon-chrome-btn" id="immThemeBtn" title="切换主题">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="4.8" y1="4.8" x2="6.6" y2="6.6"/><line x1="17.4" y1="17.4" x2="19.2" y2="19.2"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/></svg>
+          </button>
+          <button class="icon-chrome-btn" id="immSettingsBtn" title="外观、歌词与皮肤设置">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+          <div class="win-controls" aria-label="窗口控制">
+            <button class="win-btn win-min" id="immMinBtn" title="最小化" aria-label="最小化">
+              <svg viewBox="0 0 12 12" width="11" height="11"><line x1="1.5" y1="6" x2="10.5" y2="6" stroke="currentColor" stroke-width="1.2"/></svg>
+            </button>
+            <button class="win-btn win-max" id="immMaxBtn" title="最大化 / 还原" aria-label="最大化">
+              <svg viewBox="0 0 12 12" width="10" height="10" fill="none"><rect x="1.5" y="1.5" width="9" height="9" rx="1" stroke="currentColor" stroke-width="1.2"/></svg>
+            </button>
+            <button class="win-btn win-close" id="immCloseBtn" title="关闭窗口" aria-label="关闭窗口">
+              <svg viewBox="0 0 12 12" width="11" height="11"><line x1="2" y1="2" x2="10" y2="10" stroke="currentColor" stroke-width="1.25"/><line x1="10" y1="2" x2="2" y2="10" stroke="currentColor" stroke-width="1.25"/></svg>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <div class="window-body" id="immBody">
+        <aside class="left-panel">
+          <div class="artwork-wrap" id="artworkWrap" title="点击切换封面 / 黑胶唱片模式">
+            <div class="artwork-glow" id="artworkGlow"></div>
+            <div class="artwork-card" id="artworkCard">
+              <!-- Upright square cover face (never rotates, never jumps) -->
+              <div class="cover-square-face">
+                <canvas id="coverCanvas" width="640" height="640"></canvas>
+              </div>
+              <!-- Always-circular spinning vinyl face (smooth opacity/scale crossfade, zero angle snap) -->
+              <div class="vinyl-disc" id="vinylDisc">
+                <div class="vinyl-rotor" id="vinylRotor">
+                  <div class="vinyl-grooves"></div>
+                  <div class="vinyl-label-wrap">
+                    <canvas id="vinylLabelCanvas" width="380" height="380"></canvas>
+                  </div>
+                </div>
+                <div class="vinyl-center-pin"></div>
+              </div>
+              <div class="artwork-rim"></div>
+              <div class="artwork-gloss"></div>
+              <button class="artwork-badge" id="qualityBadge" title="点击切换音质">极高 320k</button>
+            </div>
+            <div class="tonearm" aria-hidden="true">
+              <span class="tonearm-base"></span>
+              <span class="tonearm-stick"></span>
+            </div>
+          </div>
+
+          <div class="track-meta-row">
+            <div class="track-titles">
+              <h1 class="song-title" id="songTitle">城市晚风</h1>
+              <p class="song-artist" id="songArtist">晚风电台 · 雨后蓝调</p>
+            </div>
+            <div class="meta-actions">
+              <button class="icon-pill heart-btn" id="heartBtn" aria-label="喜欢" title="同步红心">
+                <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+              </button>
+              <button class="icon-pill" id="vinylToggleBtn" title="封面 / 黑胶切换">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <canvas class="viz-canvas" id="vizCanvas" width="320" height="24" aria-hidden="true"></canvas>
+
+          <div class="progress-area">
+            <div class="progress-track" id="progressTrack" role="slider" aria-label="播放进度">
+              <div class="progress-rail">
+                <div class="progress-buffer"></div>
+                <div class="progress-fill" id="progressFill"></div>
+              </div>
+              <span class="progress-knob" id="progressKnob"></span>
+            </div>
+            <div class="time-row">
+              <span id="timeCurrent">0:00</span>
+              <span class="lyric-source-chip" id="lyricSourceChip">示例歌词</span>
+              <span id="timeRemain">-0:00</span>
+            </div>
+          </div>
+
+          <div class="transport-row">
+            <button class="transport-sub" id="shuffleBtn" title="随机播放">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            </button>
+            <button class="transport-btn" id="prevBtn" title="上一首">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M11 12L20 6v12l-9-6zM4 6h2.2v12H4V6z"/></svg>
+            </button>
+            <button class="play-btn" id="playBtn" title="播放 / 暂停 (Space)">
+              <svg class="icon-play" viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg>
+              <svg class="icon-pause" viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg>
+            </button>
+            <button class="transport-btn" id="nextBtn" title="下一首">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor"><path d="M13 12L4 6v12l9-6zm4.8-6H20v12h-2.2V6z"/></svg>
+            </button>
+            <button class="transport-sub" id="repeatBtn" title="循环模式">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            </button>
+          </div>
+
+          <div class="volume-row">
+            <button class="vol-icon vol-toggle-btn" id="muteBtn" title="静音 (M)">
+              <svg class="vol-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+              <svg class="vol-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none"/><line x1="16" y1="9" x2="21" y2="15"/><line x1="21" y1="9" x2="16" y2="15"/></svg>
+            </button>
+            <div class="vol-track" id="volTrack">
+              <div class="vol-track-rail"><div class="vol-fill" id="volFill"></div></div>
+            </div>
+            <span id="speedTag" class="val-badge" style="cursor:pointer;" title="点击切换倍速">1.0x</span>
+          </div>
+
+          <div class="left-utility-row">
+            <button class="mini-chip active" id="modeToggleBtn"><span class="chip-dot"></span><span id="modeLabel">圆弧轮盘</span></button>
+            <button class="mini-chip active" id="transToggleBtn"><span>译</span></button>
+          </div>
+        </aside>
+
+        <section class="right-panel">
+          <div class="panel-view active" id="lyricsView">
+            <div class="orbit-ring" id="orbitRing" aria-hidden="true"></div>
+            <div class="orbit-indicator" id="orbitIndicator" aria-hidden="true"><span class="orbit-dot"></span></div>
+            <div class="lyrics-stage" id="lyricsStage" aria-label="同步歌词">
+              <div class="lyrics-wheel" id="lyricsWheel"></div>
+            </div>
+          </div>
+
+          <div class="panel-view" id="queueView">
+            <div class="comments-header">
+              <h2>播放队列</h2>
+              <span class="comment-count" id="queueCount">3 首歌曲</span>
+            </div>
+            <div class="import-bar">
+              <button class="import-btn" id="importAudioBtn"><span>+ 导入本地音乐</span></button>
+              <button class="import-btn secondary" id="importLrcBtn"><span>导入 .lrc 歌词</span></button>
+              <input type="file" id="audioFileInput" accept="audio/*" hidden />
+              <input type="file" id="lrcFileInput" accept=".lrc,.txt" hidden />
+            </div>
+            <div class="queue-list" id="queueList"></div>
+          </div>
+
+          <div class="panel-view" id="commentsView">
+            <div class="comments-header">
+              <h2>网易云热评</h2>
+              <span class="comment-count" id="commentCount">暂无评论</span>
+            </div>
+            <div class="comments-list" id="commentsList"></div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Floating Lyric Controls lifted outside .right-panel so shadows NEVER clip at bottom seam! -->
+      <button class="sync-back-btn" id="syncBackBtn"><span>回到当前歌词</span></button>
+      <div class="quick-lyric-dock" id="quickLyricDock">
+        <div class="quick-lyric-panel" id="quickLyricPanel" aria-hidden="true">
+          <div class="qlp-head">
+            <span>歌词快捷调整</span>
+            <button class="qlp-more-btn" id="qlpMoreBtn" title="打开完整设置">更多设置 ›</button>
+          </div>
+          <div class="qlp-presets">
+            <button class="qlp-chip-sm" data-qlp-preset="apple"><i class="style-dot dot-apple"></i><span>苹果</span></button>
+            <button class="qlp-chip-sm" data-qlp-preset="neon"><i class="style-dot dot-neon"></i><span>霓虹</span></button>
+            <button class="qlp-chip-sm" data-qlp-preset="minimal"><i class="style-dot dot-minimal"></i><span>极简</span></button>
+            <button class="qlp-chip-sm" data-qlp-preset="ktv"><i class="style-dot dot-ktv"></i><span>KTV</span></button>
+            <button class="qlp-chip-sm" data-qlp-preset="aurora"><i class="style-dot dot-aurora"></i><span>极光</span></button>
+            <button class="qlp-chip-sm" data-qlp-preset="gold"><i class="style-dot dot-gold"></i><span>流金</span></button>
+            <button class="qlp-chip-sm" data-qlp-preset="sunset"><i class="style-dot dot-sunset"></i><span>落日</span></button>
+            <button class="qlp-chip-sm" data-qlp-preset="cyber"><i class="style-dot dot-cyber"></i><span>赛博</span></button>
+            <button class="qlp-chip-sm" data-qlp-preset="prism"><i class="style-dot dot-prism"></i><span>幻彩</span></button>
+          </div>
+          <div class="qlp-seg-row">
+            <div class="mini-seg qlp-seg" data-setting="motionMode">
+              <button data-val="circular">圆弧</button>
+              <button data-val="flat">平面</button>
+            </div>
+            <div class="mini-seg qlp-seg" data-setting="lyricAlign">
+              <button data-val="left">靠左</button>
+              <button data-val="center">居中</button>
+            </div>
+          </div>
+          <label class="qlp-slider">
+            <div class="qlp-row-head"><span>字体大小</span><span class="val-badge" id="qlpValFontSize">30px</span></div>
+            <input type="range" id="qlpFontSize" min="20" max="44" step="1" value="30" />
+          </label>
+          <div class="qlp-slider-grid">
+            <label class="qlp-slider">
+              <div class="qlp-row-head"><span>字距</span><span class="val-badge" id="qlpValLetterSpacing">0em</span></div>
+              <input type="range" id="qlpLetterSpacing" min="-0.03" max="0.2" step="0.005" value="0" />
+            </label>
+            <label class="qlp-slider">
+              <div class="qlp-row-head"><span>行距</span><span class="val-badge" id="qlpValLineSpacing">100%</span></div>
+              <input type="range" id="qlpLineSpacing" min="0.75" max="1.45" step="0.05" value="1" />
+            </label>
+          </div>
+          <div class="qlp-toggles">
+            <button class="qlp-toggle" data-qlp-toggle="glowEnabled">发光</button>
+            <button class="qlp-toggle" data-qlp-toggle="wordHighlight">逐词</button>
+            <button class="qlp-toggle" data-qlp-toggle="wordLift">上浮</button>
+            <button class="qlp-toggle" data-qlp-toggle="showTrans">译文</button>
+            <button class="qlp-toggle" data-qlp-toggle="blurEnabled">虚化</button>
+            <button class="qlp-toggle" data-qlp-toggle="showOrbit">轨道</button>
+          </div>
+          <div class="qlp-glow-extra" id="qlpGlowExtra">
+            <div class="mini-seg qlp-seg" data-setting="glowColorMode">
+              <button data-val="auto">样式</button>
+              <button data-val="white">白光</button>
+              <button data-val="cover">封面</button>
+              <button data-val="red">红光</button>
+            </div>
+            <input type="range" id="qlpGlowIntensity" min="0" max="2" step="0.05" value="0.8" aria-label="发光强度" />
+          </div>
+        </div>
+        <button class="qlp-fab" id="quickLyricToggleBtn" title="快捷调整歌词样式" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="currentColor"/>
+            <line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/>
+            <line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2" fill="currentColor"/>
+          </svg>
+          <span>歌词样式</span>
+          <svg class="qlp-chev" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Toast -->
+    <div class="seek-toast" id="seekToast" role="status" aria-live="polite"></div>
+
+    <!-- Settings Drawer (Categorized: 歌词 / 外观 / 客户端) -->
+    <aside class="settings-drawer" id="settingsDrawer" aria-hidden="true">
+      <div class="drawer-header">
+        <div>
+          <h3>设置</h3>
+          <p>实时预览 · 自动保存</p>
+        </div>
+        <button class="drawer-close" id="settingsCloseBtn" aria-label="关闭设置">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="drawer-tabs" role="tablist" aria-label="设置分类">
+        <button class="drawer-tab active" data-settings-tab="lyrics" role="tab" aria-selected="true">歌词</button>
+        <button class="drawer-tab" data-settings-tab="appearance" role="tab" aria-selected="false">外观</button>
+        <button class="drawer-tab" data-settings-tab="client" role="tab" aria-selected="false">客户端</button>
+      </div>
+
+      <div class="drawer-scroll">
+        <!-- TAB 1: 歌词 -->
+        <div class="drawer-pane active" data-settings-pane="lyrics">
+          <div class="setting-group">
+            <div class="group-title">歌词样式预设</div>
+            <div class="preset-grid">
+              <button class="preset-btn active" data-preset="apple"><i class="style-dot dot-apple"></i><span>苹果经典</span></button>
+              <button class="preset-btn" data-preset="neon"><i class="style-dot dot-neon"></i><span>霓虹微光</span></button>
+              <button class="preset-btn" data-preset="minimal"><i class="style-dot dot-minimal"></i><span>极简护眼</span></button>
+              <button class="preset-btn" data-preset="ktv"><i class="style-dot dot-ktv"></i><span>大字KTV</span></button>
+              <button class="preset-btn" data-preset="aurora"><i class="style-dot dot-aurora"></i><span>极光流影</span></button>
+              <button class="preset-btn" data-preset="gold"><i class="style-dot dot-gold"></i><span>黑金流金</span></button>
+              <button class="preset-btn" data-preset="sunset"><i class="style-dot dot-sunset"></i><span>落日余晖</span></button>
+              <button class="preset-btn" data-preset="cyber"><i class="style-dot dot-cyber"></i><span>赛博霓虹</span></button>
+              <button class="preset-btn" data-preset="prism"><i class="style-dot dot-prism"></i><span>幻彩棱镜</span></button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="group-title">文字与排版</div>
+            <label class="slider-row">
+              <div class="row-head"><span>歌词字号</span><span class="val-badge" id="valFontSize">30px</span></div>
+              <input type="range" id="optFontSize" min="20" max="44" step="1" value="30" />
+            </label>
+            <label class="slider-row">
+              <div class="row-head"><span>字间距</span><span class="val-badge" id="valLetterSpacing">0em</span></div>
+              <input type="range" id="optLetterSpacing" min="-0.03" max="0.2" step="0.005" value="0" />
+            </label>
+            <label class="slider-row">
+              <div class="row-head"><span>译文字号</span><span class="val-badge" id="valTransSize">13.5px</span></div>
+              <input type="range" id="optTransSize" min="11" max="20" step="0.5" value="13.5" />
+            </label>
+            <div class="seg-row">
+              <span>粗细</span>
+              <div class="mini-seg" data-setting="fontWeight">
+                <button data-val="500">常规</button>
+                <button data-val="650" class="active">半粗</button>
+                <button data-val="750">加粗</button>
+              </div>
+            </div>
+            <div class="seg-row">
+              <span>对齐</span>
+              <div class="mini-seg" data-setting="lyricAlign">
+                <button data-val="left" class="active">靠左</button>
+                <button data-val="center">居中</button>
+              </div>
+            </div>
+            <div class="switch-row">
+              <span>显示双语译文</span>
+              <label class="apple-switch"><input type="checkbox" id="optShowTrans" checked /><span class="switch-track"></span></label>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="group-title">发光与光学效果</div>
+            <div class="switch-row">
+              <span>歌词发光</span>
+              <label class="apple-switch"><input type="checkbox" id="optGlowEnabled" checked /><span class="switch-track"></span></label>
+            </div>
+            <label class="slider-row" id="rowGlowIntensity">
+              <div class="row-head"><span>发光强度</span><span class="val-badge" id="valGlowIntensity">80%</span></div>
+              <input type="range" id="optGlowIntensity" min="0" max="2" step="0.05" value="0.8" />
+            </label>
+            <div class="seg-row" id="rowGlowColor">
+              <span>发光色</span>
+              <div class="mini-seg" data-setting="glowColorMode">
+                <button data-val="auto" class="active">样式</button>
+                <button data-val="white">白光</button>
+                <button data-val="cover">随封面</button>
+                <button data-val="red">红光</button>
+              </div>
+            </div>
+            <div class="switch-row">
+              <span>景深虚化</span>
+              <label class="apple-switch"><input type="checkbox" id="optBlurEnabled" checked /><span class="switch-track"></span></label>
+            </div>
+            <label class="slider-row" id="rowBlurStrength">
+              <div class="row-head"><span>虚化强度</span><span class="val-badge" id="valBlurStrength">75%</span></div>
+              <input type="range" id="optBlurStrength" min="0" max="1.8" step="0.05" value="0.75" />
+            </label>
+            <div class="switch-row">
+              <span>逐词扫光高亮</span>
+              <label class="apple-switch"><input type="checkbox" id="optWordHighlight" checked /><span class="switch-track"></span></label>
+            </div>
+            <div class="switch-row">
+              <span>唱词上浮微动</span>
+              <label class="apple-switch"><input type="checkbox" id="optWordLift" checked /><span class="switch-track"></span></label>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="group-title">圆弧轮盘与动效</div>
+            <div class="seg-row">
+              <span>模式</span>
+              <div class="mini-seg" data-setting="motionMode">
+                <button data-val="circular" class="active">圆弧轮盘</button>
+                <button data-val="flat">平面平滑</button>
+              </div>
+            </div>
+            <label class="slider-row" id="rowArcCurve">
+              <div class="row-head"><span>弯曲度</span><span class="val-badge" id="valArcCurve">0.72</span></div>
+              <input type="range" id="optArcCurve" min="0" max="1.5" step="0.02" value="0.72" />
+            </label>
+            <label class="slider-row">
+              <div class="row-head"><span>行距</span><span class="val-badge" id="valLineSpacing">100%</span></div>
+              <input type="range" id="optLineSpacing" min="0.75" max="1.45" step="0.05" value="1" />
+            </label>
+            <div class="switch-row">
+              <span>显示圆弧轨道</span>
+              <label class="apple-switch"><input type="checkbox" id="optShowOrbit" checked /><span class="switch-track"></span></label>
+            </div>
+            <div class="switch-row">
+              <span>悬停显示时间</span>
+              <label class="apple-switch"><input type="checkbox" id="optShowHoverTime" checked /><span class="switch-track"></span></label>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: 外观 -->
+        <div class="drawer-pane" data-settings-pane="appearance">
+          <div class="setting-group">
+            <div class="group-title">界面主题</div>
+            <div class="theme-grid">
+              <button class="theme-card active" data-theme="dark"><span class="theme-swatch swatch-dark"></span><span>深色流光</span></button>
+              <button class="theme-card" data-theme="light"><span class="theme-swatch swatch-light"></span><span>浅色陶瓷</span></button>
+              <button class="theme-card" data-theme="glass"><span class="theme-swatch swatch-glass"></span><span>极致毛玻璃</span></button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="group-title">渲染性能档位</div>
+            <div class="mini-seg seg-full" id="perfModeSeg" data-client="perfMode">
+              <button data-val="ultra">极速省电</button>
+              <button data-val="balanced" class="active">均衡流畅</button>
+              <button data-val="cinema">炫彩动效</button>
+            </div>
+            <p class="setting-note" id="perfModeHint">均衡流畅：纯 GPU 静态流光 + 极低 CPU 占用，保留全部视觉质感。</p>
+          </div>
+
+          <div class="setting-group">
+            <div class="group-title">封面与背景氛围</div>
+            <div class="seg-row">
+              <span>封面</span>
+              <div class="mini-seg" data-setting="coverStyle">
+                <button data-val="cover" class="active">专辑封面</button>
+                <button data-val="vinyl">旋转黑胶</button>
+              </div>
+            </div>
+            <div class="switch-row">
+              <span>音频频谱律动</span>
+              <label class="apple-switch"><input type="checkbox" id="optShowViz" checked /><span class="switch-track"></span></label>
+            </div>
+            <div class="switch-row">
+              <span>背景流光微动</span>
+              <label class="apple-switch"><input type="checkbox" id="optBgAnimated" checked /><span class="switch-track"></span></label>
+            </div>
+            <label class="slider-row">
+              <div class="row-head"><span>背景亮度</span><span class="val-badge" id="valBgBrightness">100%</span></div>
+              <input type="range" id="optBgBrightness" min="0.5" max="1.35" step="0.05" value="1" />
+            </label>
+          </div>
+
+          <div class="setting-group">
+            <div class="group-title">自定义皮肤 (custom.css)</div>
+            <button class="skin-edit-btn" id="editCustomCssBtn">编辑 custom.css 皮肤文件</button>
+            <button class="reset-btn" id="reloadSkinBtn">重新加载皮肤 (Ctrl+R)</button>
+          </div>
+        </div>
+
+        <!-- TAB 3: 客户端与本地缓存 -->
+        <div class="drawer-pane" data-settings-pane="client">
+          <div class="setting-group">
+            <div class="group-title">本地缓存空间</div>
+            <div class="cache-summary-head">
+              <strong id="cacheTotalText">0 MB</strong>
+              <span class="val-badge" id="cacheLimitText">上限 1 GB</span>
+            </div>
+            <div class="cache-bar" aria-hidden="true">
+              <i class="cb-audio" id="cbAudio" style="width:0%"></i>
+              <i class="cb-image" id="cbImage" style="width:0%"></i>
+              <i class="cb-meta" id="cbMeta" style="width:0%"></i>
+            </div>
+            <div class="cache-legend">
+              <span><i class="lg-head"><i class="lg-dot lg-audio"></i>音频</i><b id="cacheAudioText">0 MB</b></span>
+              <span><i class="lg-head"><i class="lg-dot lg-image"></i>封面</i><b id="cacheImageText">0 MB</b></span>
+              <span><i class="lg-head"><i class="lg-dot lg-meta"></i>数据</i><b id="cacheMetaText">0 KB</b></span>
+            </div>
+            <div class="cache-path-box" id="cachePathBox" title="">—</div>
+            <div class="cache-btn-row">
+              <button class="skin-edit-btn" id="pickCacheDirBtn">选择目录…</button>
+              <button class="reset-btn" id="openCacheDirBtn">打开</button>
+              <button class="reset-btn" id="resetCacheDirBtn">默认</button>
+            </div>
+            <div class="seg-row" style="margin-top:2px;">
+              <span>上限</span>
+              <div class="mini-seg" id="cacheMaxSeg" data-client="cacheMaxMB">
+                <button data-val="512">512M</button>
+                <button data-val="1024" class="active">1G</button>
+                <button data-val="2048">2G</button>
+                <button data-val="5120">5G</button>
+                <button data-val="0">不限</button>
+              </div>
+            </div>
+            <div class="switch-row">
+              <span>缓存播放音频（支持离线秒播）</span>
+              <label class="apple-switch"><input type="checkbox" id="optCacheAudio" checked /><span class="switch-track"></span></label>
+            </div>
+            <div class="switch-row">
+              <span>缓存专辑封面与列表图</span>
+              <label class="apple-switch"><input type="checkbox" id="optCacheImages" checked /><span class="switch-track"></span></label>
+            </div>
+            <div class="switch-row">
+              <span>缓存歌词与歌单数据</span>
+              <label class="apple-switch"><input type="checkbox" id="optCacheLyrics" checked /><span class="switch-track"></span></label>
+            </div>
+            <div class="switch-row">
+              <span>静默预加载下一首</span>
+              <label class="apple-switch"><input type="checkbox" id="optPreloadNext" checked /><span class="switch-track"></span></label>
+            </div>
+            <div class="cache-clear-row">
+              <button class="reset-btn" id="clearAudioCacheBtn">清音频</button>
+              <button class="reset-btn" id="clearImgCacheBtn">清封面</button>
+              <button class="reset-btn danger-soft" id="clearAllCacheBtn">清理全部</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="group-title">播放与桌面行为</div>
+            <div class="seg-row">
+              <span>音质</span>
+              <div class="mini-seg" data-setting="audioLevel">
+                <button data-val="standard">标准</button>
+                <button data-val="exhigh" class="active">极高</button>
+                <button data-val="lossless">无损</button>
+                <button data-val="hires">Hi-Res</button>
+              </div>
+            </div>
+            <div class="seg-row">
+              <span>倍速</span>
+              <div class="mini-seg" data-setting="playbackRate">
+                <button data-val="0.75">0.75x</button>
+                <button data-val="1" class="active">1.0x</button>
+                <button data-val="1.25">1.25x</button>
+                <button data-val="1.5">1.5x</button>
+              </div>
+            </div>
+            <div class="seg-row">
+              <span>关闭按钮</span>
+              <div class="mini-seg" id="closeBehaviorSeg" data-client="closeBehavior">
+                <button data-val="tray" class="active">最小化到托盘</button>
+                <button data-val="exit">直接退出</button>
+              </div>
+            </div>
+            <div class="switch-row">
+              <span>启动记住上次播放进度</span>
+              <label class="apple-switch"><input type="checkbox" id="optRememberPlayback" checked /><span class="switch-track"></span></label>
+            </div>
+            <div class="cache-clear-row">
+              <button class="reset-btn" id="openDataDirBtn">数据目录</button>
+              <button class="reset-btn" id="openRootDirBtn">程序目录</button>
+              <button class="reset-btn danger-soft" id="forceExitBtn">退出程序</button>
+            </div>
+          </div>
+
+          <div class="setting-group">
+            <div class="group-title">快捷键速查</div>
+            <div class="shortcut-grid">
+              <span><kbd>Space</kbd> 播放 / 暂停</span>
+              <span><kbd>L</kbd> 沉浸歌词</span>
+              <span><kbd>← / →</kbd> 快退 / 快进 5s</span>
+              <span><kbd>↑ / ↓</kbd> 音量 ±5%</span>
+              <span><kbd>Ctrl+←/→</kbd> 切歌</span>
+              <span><kbd>M</kbd> 静音</span>
+              <span><kbd>Ctrl+F</kbd> 搜索</span>
+              <span><kbd>Ctrl+R</kbd> 热载皮肤</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="drawer-footer">
+        <button class="reset-btn" id="resetSettingsBtn">恢复外观与歌词默认设置</button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- QR Login / Account Modal (Liquid Glass) -->
+  <div class="modal-backdrop" id="accountModal" aria-hidden="true">
+    <div class="login-modal" role="dialog" aria-modal="true" aria-labelledby="accountModalTitle">
+      <div class="modal-ambient" aria-hidden="true"></div>
+      <button class="drawer-close modal-close-btn" id="loginModalClose" aria-label="关闭">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+      <div id="loginQrPane">
+        <h3 id="accountModalTitle">扫码登录网易云音乐</h3>
+        <p class="modal-sub">使用手机网易云音乐 App 扫一扫，登录态加密保存在本地。</p>
+        <div class="qr-frame" id="qrFrame"><span class="qr-spinner" aria-hidden="true"></span></div>
+        <div class="qr-status" id="qrStatus">正在生成二维码…</div>
+        <button class="modal-btn secondary" id="refreshQrBtn">刷新二维码</button>
+      </div>
+      <div id="loginProfilePane" style="display:none;">
+        <div class="profile-card">
+          <div class="profile-avatar-ring">
+            <img id="modalProfileAvatar" alt="" decoding="async" />
+          </div>
+          <h3 id="modalProfileName">网易云用户</h3>
+          <span class="profile-vip-pill" id="modalVipBadge">黑胶 VIP</span>
+          <p class="modal-sub" id="modalProfileSub">已同步个人歌单、每日推荐与红心歌曲</p>
+          <div class="profile-stats">
+            <div class="stat-pill"><strong id="modalStatPlaylists">—</strong><span>歌单</span></div>
+            <div class="stat-pill"><strong id="modalStatLiked">—</strong><span>红心</span></div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button class="modal-btn primary" id="syncAccountBtn">立即刷新歌单与红心</button>
+          <button class="modal-btn ghost-danger" id="logoutBtn">退出登录</button>
+        </div>
+      </div>
+      <p class="modal-hint">按 Esc 或点击空白区域关闭</p>
+    </div>
+  </div>
+
+  <script src="tracks.js"></script>
+  <script src="audio.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# Portable user state & secrets (never commit cookies/sessions!)
+data/
+cache/
+
+# Compiled binaries & build outputs
+*.exe
+build/
+dist/
+__pycache__/
+*.pyc
+*.pyo
+*.spec.bak
+*.tmp
+*.part
+*.log
+
+# Native Rust build artifacts
+native/target/
+*.pdb
+
+# Local editable skin backup if needed (keep custom.css tracked!)
