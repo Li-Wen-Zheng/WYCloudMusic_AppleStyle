@@ -3,6 +3,7 @@
 mod cache;
 mod crypto;
 mod http_server;
+mod json_cache;
 mod netease;
 mod win32;
 

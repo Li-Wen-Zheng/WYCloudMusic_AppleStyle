@@ -464,7 +464,7 @@ class AppHandler(BaseHTTPRequestHandler):
                 self._send_json({
                     "ok": True,
                     "config": cache_mgr.get_config(),
-                    "stats": cache_mgr.get_stats(),
+                    "stats": None if qs.get("stats") == ["0"] else cache_mgr.get_stats(),
                     "customCssPath": str(get_custom_css_path()),
                 })
                 return

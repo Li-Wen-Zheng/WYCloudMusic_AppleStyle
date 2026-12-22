@@ -13,7 +13,7 @@ use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 const EMBED_INDEX: &[u8] = include_bytes!("../../ui/index.html");
@@ -134,25 +134,29 @@ fn parse_byte_range(hdr: Option<&str>, file_size: u64) -> Option<Result<(u64, u6
     }
 }
 
+type Image = (Arc<Vec<u8>>, &'static str);
+type ImageResult = (Arc<Vec<u8>>, &'static str, &'static str);
+
 struct ImgLru {
-    entries: HashMap<String, (Vec<u8>, &'static str)>,
+    entries: HashMap<String, Image>,
+    pending: HashMap<String, Arc<OnceLock<Option<ImageResult>>>>,
     order: VecDeque<String>,
     total_bytes: usize,
 }
 
 impl ImgLru {
     fn new() -> Self {
-        Self { entries: HashMap::new(), order: VecDeque::new(), total_bytes: 0 }
+        Self { entries: HashMap::new(), pending: HashMap::new(), order: VecDeque::new(), total_bytes: 0 }
     }
-    fn get(&mut self, url: &str) -> Option<(Vec<u8>, &'static str)> {
+    fn get(&mut self, url: &str) -> Option<Image> {
         let hit = self.entries.get(url)?.clone();
         if let Some(pos) = self.order.iter().position(|u| u == url) {
-            self.order.remove(pos);
+            let key = self.order.remove(pos).unwrap();
+            self.order.push_back(key);
         }
-        self.order.push_back(url.to_string());
         Some(hit)
     }
-    fn put(&mut self, url: &str, data: Vec<u8>, ctype: &'static str) {
+    fn put(&mut self, url: &str, data: Arc<Vec<u8>>, ctype: &'static str) {
         if data.is_empty() || data.len() > 2 * 1024 * 1024 {
             return;
         }
@@ -175,6 +179,7 @@ impl ImgLru {
     }
     fn clear(&mut self) {
         self.entries.clear();
+        self.pending.clear();
         self.order.clear();
         self.total_bytes = 0;
     }
@@ -216,13 +221,28 @@ impl ServerCtx {
         }
     }
 
-    fn fetch_image_cached(&self, url: &str) -> Option<(Vec<u8>, &'static str, &'static str)> {
-        if let Some((d, ct)) = self.img_lru.lock().get(url) {
-            return Some((d, ct, "RAM"));
+    fn fetch_image_cached(&self, url: &str) -> Option<ImageResult> {
+        let slot = {
+            let mut cache = self.img_lru.lock();
+            if let Some((d, ct)) = cache.get(url) {
+                return Some((d, ct, "RAM"));
+            }
+            cache.pending.entry(url.to_owned()).or_default().clone()
+        };
+        let result = slot.get_or_init(|| self.load_image(url)).clone();
+        let mut cache = self.img_lru.lock();
+        if cache.pending.get(url).is_some_and(|s| Arc::ptr_eq(s, &slot)) {
+            cache.pending.remove(url);
+            if let Some((ref data, ct, _)) = result {
+                cache.put(url, data.clone(), ct);
+            }
         }
+        result
+    }
+
+    fn load_image(&self, url: &str) -> Option<ImageResult> {
         if let Some((d, ct)) = self.cache.get_image(url) {
-            self.img_lru.lock().put(url, d.clone(), ct);
-            return Some((d, ct, "DISK"));
+            return Some((Arc::new(d), ct, "DISK"));
         }
         let resp = self.client.proxy_http.get(url).header("Referer", "https://music.163.com/").send().ok()?;
         if !resp.status().is_success() {
@@ -234,9 +254,8 @@ impl ServerCtx {
             return None;
         }
         let ctype = detect_image_ctype(&data, &hdr_ct);
-        self.img_lru.lock().put(url, data.clone(), ctype);
         self.cache.put_image(url, &data);
-        Some((data, ctype, "MISS"))
+        Some((Arc::new(data), ctype, "MISS"))
     }
 }
 
@@ -274,6 +293,10 @@ fn write_response(stream: &mut TcpStream, status: &str, headers: &[(&str, &str)]
 
 fn write_json(stream: &mut TcpStream, status: &str, val: &Value) -> std::io::Result<()> {
     let body = serde_json::to_vec(val).unwrap_or_else(|_| b"{}".to_vec());
+    write_json_bytes(stream, status, &body)
+}
+
+fn write_json_bytes(stream: &mut TcpStream, status: &str, body: &[u8]) -> std::io::Result<()> {
     write_response(
         stream,
         status,
@@ -281,7 +304,7 @@ fn write_json(stream: &mut TcpStream, status: &str, val: &Value) -> std::io::Res
             ("Content-Type", "application/json; charset=utf-8"),
             ("Cache-Control", "no-store"),
         ],
-        &body,
+        body,
     )
 }
 
@@ -340,10 +363,15 @@ fn handle_conn(mut stream: TcpStream, ctx: ServerCtx) -> std::io::Result<()> {
                 }));
             }
             "/api/client/config" => {
+                let stats = if qs.get("stats").is_some_and(|v| v == "0") {
+                    Value::Null
+                } else {
+                    ctx.cache.get_stats(false)
+                };
                 return write_json(&mut stream, "200 OK", &json!({
                     "ok": true,
                     "config": ctx.cache.config_json(),
-                    "stats": ctx.cache.get_stats(false),
+                    "stats": stats,
                     "customCssPath": custom_css_path().to_string_lossy(),
                 }));
             }
@@ -376,7 +404,7 @@ fn handle_conn(mut stream: TcpStream, ctx: ServerCtx) -> std::io::Result<()> {
                 };
             }
             "/api/home" => {
-                return write_json(&mut stream, "200 OK", &ctx.client.get_home());
+                return write_json_bytes(&mut stream, "200 OK", &ctx.client.get_home());
             }
             "/api/user/playlists" => {
                 let pls = ctx.client.get_user_playlists();
@@ -389,7 +417,7 @@ fn handle_conn(mut stream: TcpStream, ctx: ServerCtx) -> std::io::Result<()> {
                 let pid = qs.get("id").and_then(|s| s.parse().ok()).unwrap_or(0);
                 let lim = qs.get("limit").and_then(|s| s.parse().ok()).unwrap_or(200);
                 return match ctx.client.get_playlist_detail(pid, lim) {
-                    Ok(v) => write_json(&mut stream, "200 OK", &v),
+                    Ok(body) => write_json_bytes(&mut stream, "200 OK", &body),
                     Err(e) => write_json(&mut stream, "500 Internal Server Error", &json!({ "ok": false, "error": e })),
                 };
             }
@@ -423,13 +451,13 @@ fn handle_conn(mut stream: TcpStream, ctx: ServerCtx) -> std::io::Result<()> {
             }
             "/api/song/lyrics" => {
                 let sid: i64 = qs.get("id").and_then(|s| s.parse().ok()).unwrap_or(0);
-                return write_json(&mut stream, "200 OK", &ctx.client.get_lyrics(sid));
+                return write_json_bytes(&mut stream, "200 OK", &ctx.client.get_lyrics(sid));
             }
             "/api/song/comments" => {
                 let sid: i64 = qs.get("id").and_then(|s| s.parse().ok()).unwrap_or(0);
                 let lim = qs.get("limit").and_then(|s| s.parse().ok()).unwrap_or(25);
                 let off = qs.get("offset").and_then(|s| s.parse().ok()).unwrap_or(0);
-                return write_json(&mut stream, "200 OK", &ctx.client.get_comments(sid, lim, off));
+                return write_json_bytes(&mut stream, "200 OK", &ctx.client.get_comments(sid, lim, off));
             }
             "/api/proxy/image" => {
                 let raw = qs.get("url").map(|s| s.as_str()).unwrap_or("");
@@ -494,7 +522,7 @@ fn handle_conn(mut stream: TcpStream, ctx: ServerCtx) -> std::io::Result<()> {
                     Ok(cfg) => write_json(&mut stream, "200 OK", &json!({
                         "ok": true,
                         "config": cfg,
-                        "stats": ctx.cache.get_stats(true),
+                        "stats": ctx.cache.get_stats(false),
                     })),
                     Err(e) => write_json(&mut stream, "400 Bad Request", &json!({ "ok": false, "error": e })),
                 };
@@ -792,4 +820,92 @@ fn serve_proxy_audio(
     }
     let _ = stream.flush();
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn local_endpoints_preserve_cached_json_and_headers() {
+        let base = std::env::temp_dir().join(format!("music-test-{}", rand::random::<u64>()));
+        let cache = CacheManager::temporary(&base);
+        let client = NeteaseClient::new(cache.clone());
+        let (tx, _rx) = crossbeam_channel::unbounded();
+        let ctx = ServerCtx::new(cache.clone(), client, "test".into(), tx);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let get = |path: &str| {
+            let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            write!(client, "GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+            handle_conn(listener.accept().unwrap().0, ctx.clone()).unwrap();
+            let mut response = String::new();
+            client.read_to_string(&mut response).unwrap();
+            let (head, body) = response.split_once("\r\n\r\n").unwrap();
+            assert!(head.starts_with("HTTP/1.1 200 OK"));
+            assert!(head.contains("Content-Type: application/json; charset=utf-8"));
+            assert!(head.contains("Cache-Control: no-store"));
+            assert!(head.contains(&format!("Content-Length: {}", body.len())));
+            serde_json::from_str::<Value>(body).unwrap()
+        };
+        let lyrics = json!({"lines":[{"text":"测试","words":[{"t":"音","s":0.5,"e":1.0}]}]});
+        let home = json!({"dailySongs":[{"title":"测试"}],"playlists":[]});
+        cache.put_meta("home_0", &home);
+        cache.put_meta("lyric_42", &lyrics);
+        assert_eq!(get("/api/home"), home);
+        assert_eq!(get("/api/song/lyrics?id=42"), lyrics);
+        let updated = json!({"lines":[]});
+        cache.put_meta("lyric_42", &updated);
+        assert_eq!(get("/api/song/lyrics?id=42"), lyrics);
+        ctx.client.clear_data_caches(false);
+        assert_eq!(get("/api/song/lyrics?id=42"), updated);
+        let playlist = json!({"playlist":{"id":11},"songs":[{"id":42}]});
+        cache.put_meta("pl_11_160", &playlist);
+        assert_eq!(get("/api/playlist/detail?id=11&limit=160"), playlist);
+        let first = ctx.client.get_playlist_detail(11, 160).unwrap();
+        assert!(Arc::ptr_eq(&first, &ctx.client.get_playlist_detail(11, 160).unwrap()));
+        assert_eq!(cache.get_stats(true)["metaCount"], 3);
+        fs::remove_dir_all(base).unwrap();
+    }
+
+    #[test]
+    fn image_hits_share_bytes_and_keep_recent_entries() {
+        let mut cache = ImgLru::new();
+        let data = Arc::new(vec![1; 1024]);
+        for i in 0..48 {
+            cache.put(&i.to_string(), data.clone(), "image/png");
+        }
+        assert!(Arc::ptr_eq(&data, &cache.get("0").unwrap().0));
+        cache.put("new", data, "image/png");
+        assert!(cache.get("0").is_some());
+        assert!(cache.get("1").is_none());
+        assert_eq!(cache.total_bytes, 48 * 1024);
+        cache.clear();
+        assert!(cache.get("0").is_none());
+    }
+
+    #[test]
+    fn offline_audio_ranges() {
+        let file = std::env::temp_dir().join(format!("range-{}.mp3", rand::random::<u64>()));
+        fs::write(&file, b"0123456789").unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        for (range, status, payload) in [
+            (None, "200 OK", "0123456789"),
+            (Some("bytes=0-3"), "206 Partial Content", "0123"),
+            (Some("bytes=6-"), "206 Partial Content", "6789"),
+            (Some("bytes=-2"), "206 Partial Content", "89"),
+            (Some("bytes=10-"), "416 Range Not Satisfiable", ""),
+        ] {
+            let mut client = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+            let (mut server, _) = listener.accept().unwrap();
+            serve_local_audio(&mut server, &file, range).unwrap();
+            drop(server);
+            let mut response = String::new();
+            client.read_to_string(&mut response).unwrap();
+            let (head, body) = response.split_once("\r\n\r\n").unwrap();
+            assert!(head.starts_with(&format!("HTTP/1.1 {status}")));
+            assert!(head.contains(&format!("Content-Length: {}", payload.len())));
+            assert_eq!(body, payload);
+        }
+        fs::remove_file(file).unwrap();
+    }
 }

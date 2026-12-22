@@ -7,9 +7,8 @@ use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const DEFAULT_CUSTOM_CSS: &str = "/* 自定义皮肤覆写文件 (custom.css)\n * 在这里写任何 CSS，点击设置中的「重新加载」或按 Ctrl+R 即可实时刷新界面！\n * 示例：\n * :root { --accent-red: #ff2d55; }\n */\n";
 
@@ -192,16 +191,38 @@ struct Inner {
     config: ClientConfig,
     cache_dir: PathBuf,
     stats_cache: Option<(Instant, Value)>,
+    revision: u64,
+    usage_upper_bound: Option<(Instant, u64)>,
+    eviction_running: bool,
 }
 
 #[derive(Clone)]
 pub struct CacheManager {
     config_file: PathBuf,
     inner: Arc<RwLock<Inner>>,
-    evict_running: Arc<AtomicBool>,
 }
 
 impl CacheManager {
+    #[cfg(test)]
+    pub fn temporary(base: &Path) -> Self {
+        Self::ensure_subdirs(base);
+        Self {
+            config_file: base.join("client_config.json"),
+            inner: Arc::new(RwLock::new(Inner {
+                config: ClientConfig { cache_max_mb: 0, ..Default::default() },
+                cache_dir: base.to_path_buf(),
+                stats_cache: None,
+                revision: 0,
+                usage_upper_bound: None,
+                eviction_running: false,
+            })),
+        }
+    }
+
+    pub fn data_dir(&self) -> &Path {
+        self.config_file.parent().expect("configuration directory")
+    }
+
     pub fn new() -> Self {
         let data = app_data_dir();
         let config_file = data.join("client_config.json");
@@ -220,7 +241,10 @@ impl CacheManager {
 
         let cache_dir = Self::resolve_cache_dir(&cfg.cache_dir);
         Self::ensure_subdirs(&cache_dir);
-        Self::cleanup_stale_parts(&cache_dir);
+        // Stale partial downloads are never served. Don't gate startup on a
+        // directory walk, especially for a large library on a slower drive.
+        let cleanup_dir = cache_dir.clone();
+        std::thread::spawn(move || Self::cleanup_stale_parts(&cleanup_dir));
 
         Self {
             config_file,
@@ -228,8 +252,10 @@ impl CacheManager {
                 config: cfg,
                 cache_dir,
                 stats_cache: None,
+                revision: 0,
+                usage_upper_bound: None,
+                eviction_running: false,
             })),
-            evict_running: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -302,8 +328,11 @@ impl CacheManager {
     }
 
     pub fn update_config_patch(&self, patch: &Value) -> Result<Value, String> {
+        let check_limit;
         {
             let mut g = self.inner.write();
+            let previous_dir = g.cache_dir.clone();
+            let previous_limit = g.config.cache_max_mb;
             let migrate = patch.get("migrateCache").and_then(|v| v.as_bool()).unwrap_or(false);
             if patch.get("resetCacheDir").and_then(|v| v.as_bool()).unwrap_or(false) {
                 let target = clean_path(default_cache_dir());
@@ -368,11 +397,17 @@ impl CacheManager {
                     g.config.window.maximized = m;
                 }
             }
-            let cfg_clone = g.config.clone();
-            self.save_config_locked(&cfg_clone);
-            g.stats_cache = None;
+            self.save_config_locked(&g.config);
+            check_limit = previous_dir != g.cache_dir || previous_limit != g.config.cache_max_mb;
+            if check_limit {
+                g.stats_cache = None;
+                g.revision += 1;
+                g.usage_upper_bound = None;
+            }
         }
-        self.maybe_evict_async();
+        if check_limit {
+            self.record_write(0);
+        }
         Ok(self.config_json())
     }
 
@@ -406,12 +441,14 @@ impl CacheManager {
         g.stats_cache = None;
     }
 
-    pub fn invalidate_stats(&self) {
-        self.inner.write().stats_cache = None;
+    fn invalidate_stats(&self) {
+        let mut g = self.inner.write();
+        g.stats_cache = None;
+        g.revision += 1;
     }
 
     pub fn get_stats(&self, force: bool) -> Value {
-        let (base, max_mb) = {
+        let (base, max_mb, revision) = {
             let g = self.inner.read();
             if !force {
                 if let Some((ts, ref st)) = g.stats_cache {
@@ -420,7 +457,7 @@ impl CacheManager {
                     }
                 }
             }
-            (g.cache_dir.clone(), g.config.cache_max_mb)
+            (g.cache_dir.clone(), g.config.cache_max_mb, g.revision)
         };
         let scan = |sub: &str| -> (u64, u64) {
             let mut bytes = 0u64;
@@ -455,7 +492,11 @@ impl CacheManager {
             "totalBytes": audio_bytes + image_bytes + meta_bytes,
             "totalFiles": audio_count + image_count + meta_count,
         });
-        self.inner.write().stats_cache = Some((Instant::now(), stats.clone()));
+        let mut g = self.inner.write();
+        if g.revision == revision {
+            g.stats_cache = Some((Instant::now(), stats.clone()));
+            g.usage_upper_bound = Some((Instant::now(), audio_bytes + image_bytes + meta_bytes));
+        }
         stats
     }
 
@@ -487,18 +528,40 @@ impl CacheManager {
         })
     }
 
-    pub fn maybe_evict_async(&self) {
-        let (base, max_mb) = {
-            let g = self.inner.read();
-            (g.cache_dir.clone(), g.config.cache_max_mb)
-        };
-        if max_mb == 0 || self.evict_running.swap(true, Ordering::SeqCst) {
+    // Count full replacements as additions. This can cause an early check,
+    // but only an actual directory scan can authorize eviction.
+    fn record_write(&self, bytes: u64) {
+        let mut g = self.inner.write();
+        g.revision += 1;
+        g.stats_cache = None;
+        let cap = g.config.cache_max_mb.saturating_mul(1024 * 1024);
+        if let Some((ts, total)) = &mut g.usage_upper_bound {
+            *total = total.saturating_add(bytes);
+            if ts.elapsed() < Duration::from_secs(60) && *total <= cap {
+                return;
+            }
+        }
+        if cap == 0 || g.eviction_running {
             return;
         }
-        let flag = self.evict_running.clone();
+        g.eviction_running = true;
+        drop(g);
         let mgr = self.clone();
-        std::thread::spawn(move || {
-            let cap = max_mb.saturating_mul(1024 * 1024);
+        std::thread::spawn(move || mgr.check_budget());
+    }
+
+    fn check_budget(&self) {
+        loop {
+            // Coalesce the cover writes triggered by opening a single view.
+            std::thread::sleep(Duration::from_millis(100));
+            let (base, cap, revision) = {
+                let mut g = self.inner.write();
+                if g.config.cache_max_mb == 0 {
+                    g.eviction_running = false;
+                    return;
+                }
+                (g.cache_dir.clone(), g.config.cache_max_mb.saturating_mul(1024 * 1024), g.revision)
+            };
             let mut entries: Vec<(SystemTime, u64, PathBuf)> = Vec::new();
             let mut total = 0u64;
             for sub in ["audio", "images", "meta"] {
@@ -523,14 +586,25 @@ impl CacheManager {
                     if total <= target {
                         break;
                     }
+                    let g = self.inner.read();
+                    if g.revision != revision {
+                        break;
+                    }
                     if fs::remove_file(path).is_ok() {
                         total = total.saturating_sub(sz);
                     }
                 }
-                mgr.invalidate_stats();
             }
-            flag.store(false, Ordering::SeqCst);
-        });
+            let mut g = self.inner.write();
+            if g.revision != revision {
+                continue;
+            }
+            g.stats_cache = None;
+            g.revision += 1;
+            g.usage_upper_bound = Some((Instant::now(), total));
+            g.eviction_running = false;
+            return;
+        }
     }
 
     fn image_path(&self, url: &str) -> PathBuf {
@@ -540,7 +614,7 @@ impl CacheManager {
     }
 
     pub fn get_image(&self, url: &str) -> Option<(Vec<u8>, &'static str)> {
-        if !self.config().cache_images {
+        if !self.inner.read().config.cache_images {
             return None;
         }
         let p = self.image_path(url);
@@ -553,25 +627,23 @@ impl CacheManager {
     }
 
     pub fn put_image(&self, url: &str, data: &[u8]) {
-        if !self.config().cache_images || data.is_empty() || data.len() > 4 * 1024 * 1024 {
+        if !self.inner.read().config.cache_images || data.is_empty() || data.len() > 4 * 1024 * 1024 {
             return;
         }
         let p = self.image_path(url);
         if let Some(parent) = p.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        let tmp = p.with_extension(format!("img.{}.part", std::process::id()));
-        if fs::write(&tmp, data).is_ok() {
-            let _ = fs::rename(&tmp, &p);
-            self.invalidate_stats();
-            self.maybe_evict_async();
+        let tmp = p.with_extension(format!("img.{}.part", rand::random::<u64>()));
+        if fs::write(&tmp, data).and_then(|_| fs::rename(&tmp, &p)).is_ok() {
+            self.record_write(data.len() as u64);
         } else {
             let _ = fs::remove_file(&tmp);
         }
     }
 
     pub fn find_audio(&self, song_id: i64, level: &str) -> Option<PathBuf> {
-        if song_id <= 0 || !self.config().cache_audio {
+        if song_id <= 0 || !self.inner.read().config.cache_audio {
             return None;
         }
         let safe_lvl: String = level.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
@@ -596,10 +668,9 @@ impl CacheManager {
     }
 
     pub fn finalize_audio_part(&self, part: &Path, target: &Path) {
-        if fs::metadata(part).map(|m| m.is_file() && m.len() > 16384).unwrap_or(false) {
-            if fs::rename(part, target).is_ok() {
-                self.invalidate_stats();
-                self.maybe_evict_async();
+        if let Ok(m) = fs::metadata(part) {
+            if m.is_file() && m.len() > 16384 && fs::rename(part, target).is_ok() {
+                self.record_write(m.len());
                 return;
             }
         }
@@ -615,34 +686,39 @@ impl CacheManager {
     }
 
     pub fn get_meta(&self, key: &str, max_age_sec: f64) -> (Option<Value>, bool) {
-        if !self.config().cache_lyrics {
-            return (None, false);
+        match self.read_meta(key) {
+            Some((value, age)) => (Some(value), age <= max_age_sec),
+            None => (None, false),
         }
-        let Ok(text) = fs::read_to_string(self.meta_path(key)) else {
-            return (None, false);
-        };
-        let Ok(val) = serde_json::from_str::<Value>(&text) else {
-            return (None, false);
-        };
+    }
+
+    pub fn read_meta(&self, key: &str) -> Option<(Value, f64)> {
+        if !self.inner.read().config.cache_lyrics {
+            return None;
+        }
+        let text = fs::read_to_string(self.meta_path(key)).ok()?;
+        let mut val = serde_json::from_str::<Value>(&text).ok()?;
         let ts = val.get("ts").and_then(|v| v.as_f64()).unwrap_or(0.0);
-        let age = unix_now() - ts;
-        (val.get("data").cloned(), age <= max_age_sec)
+        Some((val.get_mut("data")?.take(), (unix_now() - ts).max(0.0)))
     }
 
     pub fn put_meta(&self, key: &str, data: &Value) {
-        if !self.config().cache_lyrics {
+        if !self.inner.read().config.cache_lyrics {
             return;
         }
         let p = self.meta_path(key);
         if let Some(parent) = p.parent() {
             let _ = fs::create_dir_all(parent);
         }
-        let wrapped = json!({ "ts": unix_now(), "data": data });
-        let tmp = p.with_extension("json.part");
-        if let Ok(txt) = serde_json::to_string(&wrapped) {
-            if fs::write(&tmp, txt).is_ok() {
-                let _ = fs::rename(&tmp, &p);
-                self.invalidate_stats();
+        #[derive(Serialize)]
+        struct Meta<'a> {
+            ts: f64,
+            data: &'a Value,
+        }
+        let tmp = p.with_extension(format!("json.{}.part", rand::random::<u64>()));
+        if let Ok(txt) = serde_json::to_vec(&Meta { ts: unix_now(), data }) {
+            if fs::write(&tmp, &txt).and_then(|_| fs::rename(&tmp, &p)).is_ok() {
+                self.record_write(txt.len() as u64);
             } else {
                 let _ = fs::remove_file(&tmp);
             }
@@ -659,6 +735,42 @@ impl CacheManager {
         }
         self.invalidate_stats();
     }
+}
+
+#[cfg(test)]
+#[test]
+fn cache_budget_coalesces_writes_and_verifies_before_eviction() {
+    let dir = std::env::temp_dir().join(format!("music-budget-{}", rand::random::<u64>()));
+    let cache = CacheManager::temporary(&dir);
+    cache.inner.write().config.cache_max_mb = 1;
+    let settle = || {
+        let start = Instant::now();
+        while cache.inner.read().eviction_running {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    };
+    cache.put_image("initial", &[1; 1024]);
+    settle();
+    let baseline = cache.inner.read().revision;
+    for i in 0..160 {
+        cache.put_image(&format!("image-{i}"), &[2; 1024]);
+        assert!(!cache.inner.read().eviction_running);
+    }
+    assert_eq!(cache.inner.read().revision, baseline + 160);
+    assert_eq!(cache.inner.read().usage_upper_bound.unwrap().1, 161 * 1024);
+    let cover = vec![3; 512 * 1024];
+    cache.put_image("large", &cover);
+    cache.put_image("large", &cover);
+    settle();
+    // Two writes replaced the same file, so the actual total is still below the limit.
+    assert_eq!(cache.get_stats(true)["imageCount"], 162);
+    fs::write(dir.join("audio/incomplete.part"), b"in progress").unwrap();
+    cache.put_image("another", &cover);
+    settle();
+    assert!(cache.get_stats(true)["totalBytes"].as_u64().unwrap() <= 1024 * 1024 * 85 / 100);
+    assert!(dir.join("audio/incomplete.part").is_file());
+    fs::remove_dir_all(dir).unwrap();
 }
 
 fn clean_path(p: PathBuf) -> PathBuf {

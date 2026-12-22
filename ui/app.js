@@ -1,5 +1,5 @@
 /* Apple Music / Liquid Glass Desktop Client — Clean, Fast, Bug-Free Edition
- * - Warm macOS left sidebar + "现在就听" editorial home (matches user reference)
+ * - Sidebar + three layouts for "现在就听"
  * - Fixed double top:50% + halfH lyric centering bug (dead-center on orbit dot)
  * - Fixed collapsed English spaces in LRC/YRC lyrics (word tokenizer + white-space: pre)
  * - Huge performance upgrade: 320x200 GPU-scaled bgCanvas @ ~15fps, direct CDN images,
@@ -21,6 +21,7 @@ const SPEEDS = [0.75, 1.0, 1.25, 1.5];
 
 const DEFAULT_SETTINGS = {
   theme: "dark",
+  homeLayout: "mix",
   audioLevel: "exhigh",
   coverStyle: "cover",
   playbackRate: "1",
@@ -168,6 +169,8 @@ const state = {
   qrPollTimer: null,
   homePlaylists: [],
   homeDailySongs: [],
+  dailyListDirty: false,
+  allPlaylistsDirty: false,
   userPlaylists: [],
   activePlaylistId: null,
   searchQuery: "",
@@ -185,17 +188,24 @@ const state = {
   lastWheelKey: "",
   lastActiveWordsLine: -1,
   lastActiveWordsTime: -1,
+  nextWordTime: 0,
   lastProgressRatio: -1,
   lastMiniProgressRatio: -1,
   lastSecCur: -1,
   lastSecDur: -1,
   lastSeekAt: 0,
   vizWasIdle: false,
+  vizHidden: null,
   paletteConverged: false,
   cachedBgTintKey: "",
   cachedBgTint: ["32,28,26", "56,44,38", "46,40,48", "26,24,24"],
   lyricMetricsDirty: true,
   queueDirty: true,
+  renderedQueueIndex: -1,
+  lyricsDirty: true,
+  downloadedLyrics: null,
+  trackLoading: false,
+  trackRequests: null,
   commentsDirty: true,
   pendingCoverImg: null,
   audioRetriedNocache: false,
@@ -203,7 +213,6 @@ const state = {
   appHidden: false,
   loopRunning: false,
   rafId: 0,
-  bgWakeTimer: 0,
   calmTimer: 0,
   prefetchTimer: 0,
   savePlaybackTimer: 0,
@@ -287,8 +296,9 @@ const el = {
   viewPlaylist: document.getElementById("viewPlaylist"),
   viewAllPlaylists: document.getElementById("viewAllPlaylists"),
   viewSearch: document.getElementById("viewSearch"),
-  heroRadarCard: document.getElementById("heroRadarCard"),
-  heroCityCard: document.getElementById("heroCityCard"),
+  homeLayouts: document.querySelectorAll(".home-layouts button"),
+  homeRoamBtn: document.getElementById("homeRoamBtn"),
+  homeDailyBtn: document.getElementById("homeDailyBtn"),
   homePlaylistsGrid: document.getElementById("homePlaylistsGrid"),
   homeDailyTitle: document.getElementById("homeDailyTitle"),
   homeDailyList: document.getElementById("homeDailyList"),
@@ -499,7 +509,7 @@ let lyricRenderCache = []; // Per-line style cache avoids redundant Chromium sty
 let wordNodesByLine = [];
 let wordStates = []; // Per-word state cache on active line ("u" | "s" | "g:<pct>")
 let lyricCenters = []; // Real measured cumulative center Y per line (prevents ANY wrapped-line overlap!)
-let boundSongsByContainer = new WeakMap();
+const boundSongsByContainer = new WeakMap();
 let delegatedContainers = new WeakSet();
 const CLIENT_CREDIT_RE = /^\s*(?:作词|作曲|编曲|制作人?|制作协力|执行制作|联合制作|配唱制作|监制|策划|企划|统筹|出品人?|发行|吉他|贝斯|鼓手?|打击乐|键盘|钢琴|合成器|弦乐|和声|配唱|伴唱|录音|混音|母带|版权|OP|SP|Lyrics?|Lyricist|Composed?|Composer|Music\s+Arrangement|Arranged?|Arranger|Produced?|Producer|Production|Guitar|Bass|Drums?|Piano|Keys|Strings?|Vocal|Recorded?|Recording|Mixed?|Mixing|Mastered?|Mastering)[^:：]{0,36}[:：]/i;
 
@@ -549,17 +559,19 @@ function refreshTrackMetrics() {
 }
 function wakeLoop() {
   if (document.hidden || state.appHidden) return;
-  if (state.bgWakeTimer) { clearTimeout(state.bgWakeTimer); state.bgWakeTimer = 0; }
-  if (state.calmTimer) { clearTimeout(state.calmTimer); state.calmTimer = 0; }
-  if (!state.loopRunning) {
-    state.loopRunning = true;
+  if (state.loopRunning) return;
+  if (state.calmTimer) {
+    clearTimeout(state.calmTimer);
+    state.calmTimer = 0;
+  } else {
+    // Restart the clock only after a true pause. A timed wait is playback time.
     state.lastFrameTime = performance.now();
-    state.rafId = requestAnimationFrame(tick);
   }
+  state.loopRunning = true;
+  state.rafId = requestAnimationFrame(tick);
 }
 function stopAllLoops() {
   if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = 0; }
-  if (state.bgWakeTimer) { clearTimeout(state.bgWakeTimer); state.bgWakeTimer = 0; }
   if (state.calmTimer) { clearTimeout(state.calmTimer); state.calmTimer = 0; }
   state.loopRunning = false;
 }
@@ -624,6 +636,7 @@ function switchAppView(view) {
   el.viewPlaylist.classList.toggle("active", view === "playlist");
   el.viewAllPlaylists.classList.toggle("active", view === "allPlaylists");
   el.viewSearch.classList.toggle("active", view === "search");
+  renderPendingLibraryView();
 }
 
 function openImmersive(subView = "lyrics") {
@@ -638,16 +651,16 @@ function openImmersive(subView = "lyrics") {
   state.lastProgressRatio = -1;
   state.vizWasIdle = false;
   updateProgressUI(state.duration, true);
-  updateLyricsLayout(true);
   state.immSettleTimer = setTimeout(() => {
     if (state.immersiveOpen) el.appShell.classList.add("imm-settled");
   }, 280);
   requestAnimationFrame(() => {
     refreshTrackMetrics();
-    state.lyricMetricsDirty = true;
-    measureLyricCenters();
     updateProgressUI(state.duration, true);
-    updateLyricsLayout(true);
+    if (state.immersiveOpen && state.playerSubView === "lyrics") {
+      state.lyricMetricsDirty = true;
+      updateLyricsLayout(true);
+    }
     wakeLoop();
   });
 }
@@ -691,14 +704,26 @@ function switchPlayerSubView(sub) {
     tabs[i][0].setAttribute("aria-selected", String(tabs[i][1]));
   }
   if (sub === "queue") {
-    if (state.queueDirty) renderQueue();
+    renderQueue();
     requestAnimationFrame(() => {
-      el.queueList.querySelector(".queue-item.active")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      el.queueList.children[state.trackIndex]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
     });
   }
   if (sub === "comments" && state.commentsDirty) renderComments();
   if (sub !== "lyrics" && state.quickPanelOpen) toggleQuickPanel(false);
-  if (sub === "lyrics") wakeLoop();
+  if (sub === "lyrics") {
+    if (state.lyricsDirty) buildLyricsDom();
+    else {
+      state.lyricMetricsDirty = true;
+      state.activeLineIndex = findActiveLineIndex(state.currentTime);
+      if (!state.isUserScrolling && Math.abs(state.wheelPos - state.activeLineIndex) > 5.5) {
+        state.wheelPos = state.activeLineIndex;
+        state.wheelVel = 0;
+      }
+      updateLyricsLayout(true);
+    }
+    wakeLoop();
+  }
 }
 
 // ---------- Cover Art & Palette Extraction ----------
@@ -1078,7 +1103,7 @@ function renderPlaylistCards(container, playlists) {
   container.innerHTML = playlists
     .map(
       (pl) => `
-      <div class="pl-card" data-pl-id="${pl.id}">
+      <div class="pl-card" data-pl-id="${pl.id}" title="${escHtml(pl.name)}">
         <div class="pl-cover-wrap">
           <img src="${proxyImg(pl.coverUrl)}" loading="lazy" decoding="async" alt="" />
           <span class="pl-play-badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg></span>
@@ -1115,28 +1140,35 @@ async function playPlaylistDirect(plId) {
   }
 }
 
+function trackTables() {
+  return [el.homeDailyList, el.dailyTrackList, el.playlistDetailWrap.querySelector(".track-table"),
+    el.searchResultsWrap.querySelector(".track-table")];
+}
+
 function syncActiveTrackRows() {
-  const activeId = currentTrack()?.id;
-  if (!activeId) return;
-  const containers = [el.homeDailyList, el.dailyTrackList, el.playlistDetailWrap, el.searchResultsWrap];
-  for (let c = 0; c < containers.length; c++) {
-    const root = containers[c];
-    if (!root) continue;
-    const rows = root.querySelectorAll(".track-row");
-    const list = boundSongsByContainer.get(root) || boundSongsByContainer.get(root.querySelector(".track-table"));
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const idx = Number(row.dataset.idx);
-      const song = list ? list[idx] : null;
-      const match = !!(song && song.id === activeId);
-      if (row.classList.contains("is-current") !== match) row.classList.toggle("is-current", match);
-    }
+  const activeId = currentTrack()?.id || null;
+  for (const table of trackTables()) {
+    const binding = boundSongsByContainer.get(table);
+    if (!binding || binding.activeId === activeId) continue;
+    for (const row of binding.rows.get(binding.activeId) || []) row.classList.remove("is-current");
+    for (const row of binding.rows.get(activeId) || []) row.classList.add("is-current");
+    binding.activeId = activeId;
   }
 }
 
 function syncLikeButtons(songId, liked) {
-  const btns = document.querySelectorAll(`.tr-like-btn[data-like-id="${songId}"]`);
-  for (let i = 0; i < btns.length; i++) btns[i].classList.toggle("liked", !!liked);
+  if (state.dailyListDirty) {
+    for (const song of state.homeDailySongs) {
+      if (song.id === songId) song.liked = liked;
+    }
+  }
+  for (const table of trackTables()) {
+    const binding = boundSongsByContainer.get(table);
+    for (const row of binding?.rows.get(songId) || []) {
+      binding.songs[row.dataset.idx].liked = liked;
+      row.querySelector(".tr-like-btn").classList.toggle("liked", !!liked);
+    }
+  }
 }
 
 function syncMuteUI() {
@@ -1158,11 +1190,11 @@ function updateMediaSession() {
 
 function renderTrackRows(container, songs) {
   if (!songs.length) {
+    boundSongsByContainer.delete(container);
     container.innerHTML = `<div class="empty-state">暂无歌曲</div>`;
     return;
   }
-  boundSongsByContainer.set(container, songs);
-  const activeId = currentTrack()?.id;
+  const activeId = currentTrack()?.id || null;
   container.innerHTML = songs
     .map(
       (s, i) => `
@@ -1181,6 +1213,14 @@ function renderTrackRows(container, songs) {
       </div>`
     )
     .join("");
+  const rows = new Map();
+  const children = container.children;
+  songs.forEach(({ id }, i) => {
+    if (!id) return;
+    if (!rows.has(id)) rows.set(id, []);
+    rows.get(id).push(children[i]);
+  });
+  boundSongsByContainer.set(container, { songs, rows, activeId });
   if (!delegatedContainers.has(container)) {
     delegatedContainers.add(container);
     container.addEventListener("click", async (e) => {
@@ -1194,7 +1234,7 @@ function renderTrackRows(container, songs) {
       }
       const row = e.target.closest(".track-row");
       if (!row) return;
-      const list = boundSongsByContainer.get(container);
+      const list = boundSongsByContainer.get(container)?.songs;
       if (!list) return;
       const idx = Number(row.dataset.idx);
       const clicked = list[idx];
@@ -1208,23 +1248,40 @@ function renderTrackRows(container, songs) {
   }
 }
 
+function applyHomeLayout(layout) {
+  const selected = Array.from(el.homeLayouts).find(btn => btn.dataset.layout === layout) || el.homeLayouts[0];
+  settings.homeLayout = selected.dataset.layout;
+  el.viewHome.dataset.layout = settings.homeLayout;
+  el.homeLayouts.forEach(btn => btn.setAttribute("aria-pressed", String(btn === selected)));
+}
+
+function renderPendingLibraryView() {
+  if (state.appView === "daily" && state.dailyListDirty) {
+    renderTrackRows(el.dailyTrackList, state.homeDailySongs);
+    state.dailyListDirty = false;
+  } else if (state.appView === "allPlaylists" && state.allPlaylistsDirty) {
+    renderPlaylistCards(el.allPlaylistsGrid, state.homePlaylists);
+    state.allPlaylistsDirty = false;
+  }
+}
+
 async function loadHome() {
   try {
     const data = await apiJson("/api/home");
     state.homePlaylists = data.playlists || [];
     state.homeDailySongs = data.dailySongs || [];
-    // Left Hero Radar card uses classy editorial vinyl CSS artwork (no jarring album text);
-    // keep cover art solely on playlist cards and active player!
     el.homeDailyTitle.textContent = data.dailyTitle || "热门单曲";
     el.dailyViewTitle.textContent = data.dailyTitle || "每日推荐";
-    // Show crisp 5-card row matching reference screenshot!
-    renderPlaylistCards(el.homePlaylistsGrid, state.homePlaylists.slice(0, 5));
-    renderPlaylistCards(el.allPlaylistsGrid, state.homePlaylists);
+    renderPlaylistCards(el.homePlaylistsGrid, state.homePlaylists.slice(0, 10));
     renderTrackRows(el.homeDailyList, state.homeDailySongs.slice(0, 12));
-    renderTrackRows(el.dailyTrackList, state.homeDailySongs);
+    state.dailyListDirty = true;
+    state.allPlaylistsDirty = true;
+    boundSongsByContainer.delete(el.dailyTrackList);
+    renderPendingLibraryView();
     if (!state.account.loggedIn) renderSidebarPlaylistItems(state.homePlaylists.slice(0, 10));
   } catch {
     el.homePlaylistsGrid.innerHTML = `<div class="empty-state">加载失败，请检查网络</div>`;
+    el.homeDailyList.innerHTML = `<div class="empty-state">暂时无法加载歌曲</div>`;
   }
 }
 
@@ -1236,7 +1293,7 @@ function renderSidebarPlaylistItems(list) {
   el.sidebarPlaylists.innerHTML = list
     .map(
       (pl) => `
-      <button class="side-pl-btn ${pl.id === state.activePlaylistId ? "active" : ""}" data-pl-id="${pl.id}">
+      <button class="side-pl-btn ${pl.id === state.activePlaylistId ? "active" : ""}" data-pl-id="${pl.id}" title="${escHtml(pl.name)}">
         <img src="${proxyImg(pl.coverUrl)}" loading="lazy" decoding="async" alt="" />
         <span>${escHtml(pl.name)}</span>
       </button>`
@@ -1334,6 +1391,7 @@ function replaceQueueAndPlay(songs, startIdx = 0, showImmersive = false) {
   revokeOldLocalUrls();
   queue.length = 0;
   songs.forEach((s) => queue.push({ ...s }));
+  state.queueDirty = true;
   playTrackAt(startIdx, true);
   if (showImmersive) openImmersive("lyrics");
 }
@@ -1368,13 +1426,51 @@ function syncHeartUI(liked, animate = false) {
   }
 }
 
+async function loadTrackLyrics(track, signal) {
+  const pending = track.lyrics;
+  const data = await apiJson(`/api/song/lyrics?id=${track.id}`, { signal }).catch(() => null);
+  // A manually imported LRC takes precedence over an outstanding request.
+  if (signal.aborted || track.lyrics !== pending) return;
+  if (data?.lines?.length) {
+    track.lyrics = data.lines;
+    state.currentLyricsSource = data.source || "LRC 同步";
+    state.currentHasYrc = !!data.hasWordTiming;
+  } else {
+    const text = data?.source || "纯音乐 · 尽情享受旋律";
+    track.lyrics = [{ start: 0, end: track.duration || 180, text, trans: "", words: [{ t: text, s: 0, e: 4 }] }];
+    state.currentLyricsSource = "纯音乐";
+    state.currentHasYrc = false;
+  }
+  state.downloadedLyrics = track.lyrics;
+  updateLyricChip();
+  buildLyricsDom();
+}
+
+async function loadTrackComments(track, signal) {
+  const data = await apiJson(`/api/song/comments?id=${track.id}&limit=25`, { signal }).catch(() => null);
+  if (signal.aborted) return;
+  state.currentCommentsTotal = data?.total || 0;
+  state.currentComments = [...(data?.hotComments || []), ...(data?.comments || [])];
+  state.commentsDirty = true;
+  if (state.immersiveOpen && state.playerSubView === "comments") renderComments();
+}
+
 async function playTrackAt(index, autoplay = true, startOffsetSec = 0) {
   if (!queue.length) return;
+  state.trackRequests?.abort();
+  // The backend caches network lyrics. Keep imported LRC and demo lyrics
+  // on their tracks, but don't retain a second copy of every streamed song.
+  const previous = currentTrack();
+  if (state.downloadedLyrics && previous?.lyrics === state.downloadedLyrics) previous.lyrics = [];
+  state.downloadedLyrics = null;
+  state.trackRequests = null;
+  state.trackLoading = false;
   state.trackIndex = ((index % queue.length) + queue.length) % queue.length;
   const track = currentTrack();
   const token = ++state.playRequestToken;
 
   state.currentTime = startOffsetSec > 0 ? startOffsetSec : 0;
+  state.lastFrameTime = performance.now();
   state.duration = track.duration || 180;
   state.activeLineIndex = 0;
   state.wheelPos = 0;
@@ -1387,12 +1483,13 @@ async function playTrackAt(index, autoplay = true, startOffsetSec = 0) {
   state.lastLyricRenderKey = "";
   state.currentComments = [];
   state.currentCommentsTotal = 0;
-  state.queueDirty = true;
   state.commentsDirty = true;
   state.audioRetriedNocache = false;
   state.trackPlayable = true;
   state.trackCached = false;
-  if (state.playerSubView === "comments") renderComments();
+  if (state.immersiveOpen && state.playerSubView === "comments") renderComments();
+  if (state.immersiveOpen && state.playerSubView === "queue") renderQueue();
+  updateProgressUI(state.duration, true);
   el.qualityBadge.textContent = AUDIO_LEVEL_LABELS[settings.audioLevel] || "标准";
   el.qualityBadge.classList.remove("is-cached");
 
@@ -1402,8 +1499,6 @@ async function playTrackAt(index, autoplay = true, startOffsetSec = 0) {
   el.miniArtist.textContent = track.artist;
   syncHeartUI(track.liked);
   syncActiveTrackRows();
-  updateMediaSession();
-  syncTrayInfo();
   loadCoverArtwork(track);
   savePlaybackSnapshot();
 
@@ -1426,47 +1521,39 @@ async function playTrackAt(index, autoplay = true, startOffsetSec = 0) {
     return;
   }
 
+  // Keep pause/seek responsive while resolving the URL. Never advance the
+  // new track's clock from the previous media element or the demo synth.
+  audio.stop();
+  audio.clearLocalAudio();
+  state.trackLoading = true;
+  state.trackRequests = new AbortController();
+  const { signal } = state.trackRequests;
+  const level = encodeURIComponent(settings.audioLevel);
+  const urlRequest = apiJson(`/api/song/url?id=${track.id}&level=${level}`, { signal }).catch(() => null);
+  setPlaying(autoplay);
   el.lyricSourceChip.textContent = "加载中…";
   el.lyricSourceChip.classList.remove("yrc");
   track.lyrics = [];
   buildLyricsDom();
 
-  const [urlRes, lyrRes, cmtRes] = await Promise.all([
-    apiJson(`/api/song/url?id=${track.id}&level=${encodeURIComponent(settings.audioLevel)}`).catch(() => ({ ok: false })),
-    apiJson(`/api/song/lyrics?id=${track.id}`).catch(() => ({ lines: [] })),
-    apiJson(`/api/song/comments?id=${track.id}&limit=25`).catch(() => ({ total: 0, hotComments: [], comments: [] })),
-  ]);
+  void loadTrackLyrics(track, signal);
+  void loadTrackComments(track, signal);
+  const urlRes = await urlRequest;
   if (token !== state.playRequestToken) return;
-
-  if (lyrRes?.lines?.length) {
-    track.lyrics = lyrRes.lines;
-    state.currentLyricsSource = lyrRes.source || "LRC 同步";
-    state.currentHasYrc = !!lyrRes.hasWordTiming;
-  } else {
-    track.lyrics = [{ start: 0, end: track.duration || 180, text: lyrRes?.source || "纯音乐 · 尽情享受旋律", trans: "", words: [{ t: lyrRes?.source || "纯音乐 · 尽情享受旋律", s: 0, e: 4 }] }];
-    state.currentLyricsSource = "纯音乐";
-    state.currentHasYrc = false;
-  }
-  updateLyricChip();
-  buildLyricsDom();
-
-  state.currentCommentsTotal = cmtRes.total || 0;
-  state.currentComments = [...(cmtRes.hotComments || []), ...(cmtRes.comments || [])];
-  state.commentsDirty = true;
-  if (state.playerSubView === "comments") renderComments();
+  state.trackLoading = false;
 
   if (urlRes?.ok && (urlRes.cached || urlRes.url)) {
     state.trackPlayable = true;
     state.trackCached = !!urlRes.cached;
     const qs = urlRes.cached
-      ? `id=${track.id}&level=${encodeURIComponent(settings.audioLevel)}`
-      : `id=${track.id}&level=${encodeURIComponent(settings.audioLevel)}&url=${encodeURIComponent(urlRes.url)}`;
-    audio.useLocalAudio(`/api/proxy/audio?${qs}`, startOffsetSec);
+      ? `id=${track.id}&level=${level}`
+      : `id=${track.id}&level=${level}&url=${encodeURIComponent(urlRes.url)}`;
+    audio.useLocalAudio(`/api/proxy/audio?${qs}`, state.currentTime);
     if (urlRes.isTrial) showToast("当前为试听片段（受官方会员/版权限制）", 2400);
     const baseQ = urlRes.level === "hires" ? "Hi-Res" : urlRes.br >= 700000 ? "无损 FLAC" : urlRes.br >= 256000 ? "极高 320k" : "标准 128k";
     el.qualityBadge.textContent = urlRes.cached ? `已缓存 · ${baseQ}` : baseQ;
     el.qualityBadge.classList.toggle("is-cached", !!urlRes.cached);
-    setPlaying(autoplay);
+    setPlaying(state.isPlaying);
     // Quietly prefetch next track's lyrics, URL & cover 4s later
     if (state.clientConfig.preloadNext && queue.length > 1) {
       const nextIdx = (state.trackIndex + 1) % queue.length;
@@ -1487,7 +1574,6 @@ async function playTrackAt(index, autoplay = true, startOffsetSec = 0) {
     setPlaying(false);
     showToast(urlRes?.error || "暂无播放权限", 2600);
   }
-  if (state.playerSubView === "queue") renderQueue();
   updateProgressUI(state.duration, true);
 }
 
@@ -1507,8 +1593,8 @@ function setPlaying(val) {
   el.miniIconPlay.style.display = val ? "none" : "block";
   el.miniIconPause.style.display = val ? "block" : "none";
   state.vizWasIdle = false;
-  if (val) { audio.setVolume(state.muted ? 0 : state.volume); audio.start(); }
-  else { audio.stop(); savePlaybackSnapshot(); }
+  if (!val) { audio.stop(); savePlaybackSnapshot(); }
+  else if (!state.trackLoading) { audio.setVolume(state.muted ? 0 : state.volume); audio.start(); }
   updateMediaSession();
   syncTrayInfo();
   wakeLoop();
@@ -1531,6 +1617,7 @@ function seekTo(sec, toast = true, flash = toast) {
   const dur = audio.usingLocalFile && isFinite(audio.audioEl.duration) ? audio.audioEl.duration : (currentTrack().duration || 180);
   const target = clamp(sec, 0, Math.max(1, dur - 0.1));
   state.currentTime = target;
+  state.lastFrameTime = performance.now();
   if (audio.usingLocalFile) audio.seekLocal(target);
   state.userScrollOffset = 0;
   state.isUserScrolling = false;
@@ -1657,7 +1744,8 @@ function getCenterAtPos(pos) {
 
 function buildLyricsDom() {
   const lines = currentTrack()?.lyrics || [];
-  el.lyricsWheel.innerHTML = "";
+  state.lyricsDirty = !state.immersiveOpen || state.playerSubView !== "lyrics";
+  if (el.lyricsWheel.firstChild) el.lyricsWheel.replaceChildren();
   lyricNodes = [];
   lyricRenderCache = [];
   wordNodesByLine = [];
@@ -1671,6 +1759,10 @@ function buildLyricsDom() {
   state.lastActiveWordsLine = -1;
   state.lastActiveWordsTime = -1;
 
+  if (state.lyricsDirty) return;
+  state.activeLineIndex = findActiveLineIndex(state.currentTime);
+  state.wheelPos = state.activeLineIndex + state.userScrollOffset;
+  state.wheelVel = 0;
   if (!lines.length) {
     el.lyricsWheel.innerHTML = `<div class="empty-state" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;">暂无歌词</div>`;
     return;
@@ -1681,7 +1773,7 @@ function buildLyricsDom() {
   lines.forEach((line, idx) => {
     const isCredit = !!(line.isCredit || CLIENT_CREDIT_RE.test(line.text || ""));
     const node = document.createElement("div");
-    node.className = isCredit ? "lyric-line is-credit" : "lyric-line";
+    node.className = isCredit ? "lyric-line is-culled is-credit" : "lyric-line is-culled";
     node.dataset.index = String(idx);
 
     const textDiv = document.createElement("div");
@@ -1711,7 +1803,7 @@ function buildLyricsDom() {
 
     frag.appendChild(node);
     lyricNodes.push(node);
-    lyricRenderCache.push({ culled: null, tx: "", op: "", fl: "", z: "", act: null, pst: null });
+    lyricRenderCache.push({ culled: true, tx: "", op: "", fl: "", z: "", act: null, pst: null });
     wordNodesByLine.push(wNodes);
   });
   el.lyricsWheel.appendChild(frag);
@@ -1733,14 +1825,8 @@ function buildLyricsDom() {
     });
   }
 
-  measureLyricCenters();
   updateLyricsLayout(true);
-  // Re-measure on next frame once layout/webfonts settle
-  requestAnimationFrame(() => {
-    measureLyricCenters();
-    state.lastLyricRenderKey = "";
-    updateLyricsLayout(true);
-  });
+  wakeLoop();
 }
 
 function updateWheelPositions(force = false) {
@@ -1772,8 +1858,15 @@ function updateWheelPositions(force = false) {
   const nLines = lyricNodes.length;
   // O(visible) sliding window scan instead of scanning all 150-300 nodes every frame!
   const estCenter = clamp(Math.round(state.wheelPos), 0, nLines - 1);
-  const scanStart = force ? 0 : Math.max(0, Math.min(state.visRangeStart, estCenter - 11));
-  const scanEnd = force ? (nLines - 1) : Math.min(nLines - 1, Math.max(state.visRangeEnd, estCenter + 11));
+  // Minimum center spacing is 36 + 18 px. Even on a long seek, only
+  // the old visible rows and the new +/- 520 px window can change.
+  const scanStart = Math.max(0, estCenter - 11);
+  const scanEnd = Math.min(nLines - 1, estCenter + 11);
+  for (let i = state.visRangeStart; i <= state.visRangeEnd; i++) {
+    if (i >= scanStart && i <= scanEnd) continue;
+    lyricRenderCache[i].culled = true;
+    lyricNodes[i].classList.add("is-culled");
+  }
   let nextVisStart = nLines;
   let nextVisEnd = -1;
   for (let i = scanStart; i <= scanEnd; i++) {
@@ -1847,7 +1940,10 @@ function updateActiveLineWords(force = false) {
   const activeIdx = state.activeLineIndex;
   if (!lines.length || activeIdx < 0 || activeIdx >= lines.length) return;
   const nowMs = performance.now();
-  if (!force && state.lastActiveWordsLine === activeIdx && (nowMs - state.lastWordsDrawMs < 33 || Math.abs(state.currentTime - state.lastActiveWordsTime) < 0.012)) return;
+  if (!force && state.lastActiveWordsLine === activeIdx && state.currentTime >= state.lastActiveWordsTime) {
+    if (state.currentTime < state.nextWordTime || nowMs - state.lastWordsDrawMs < 33 ||
+        state.currentTime - state.lastActiveWordsTime < 0.012) return;
+  }
   state.lastWordsDrawMs = nowMs;
   state.lastActiveWordsTime = state.currentTime;
 
@@ -1879,6 +1975,7 @@ function updateActiveLineWords(force = false) {
   const t = state.currentTime;
   const doHighlight = settings.wordHighlight;
   const doLift = settings.wordLift;
+  state.nextWordTime = Infinity;
 
   for (let wi = 0; wi < wNodes.length; wi++) {
     const sp = wNodes[wi];
@@ -1904,6 +2001,7 @@ function updateActiveLineWords(force = false) {
         sp.style.transform = doLift ? "translateY(-2.6px)" : "";
       }
     } else if (t >= w.s) {
+      state.nextWordTime = t;
       const p = clamp((t - w.s) / Math.max(0.05, w.e - w.s), 0, 1);
       const q = Math.round(p * 116);
       const tag = `s${q}|${doLift ? 1 : 0}`;
@@ -1918,7 +2016,9 @@ function updateActiveLineWords(force = false) {
         // Monotonic ease-out float-up (0 -> -2.6px) quantized to 0.1px steps with zero bounce-down!
         sp.style.transform = doLift ? `translateY(${(-Math.round(26 * (1 - Math.pow(1 - p, 2.4))) * 0.1).toFixed(1)}px)` : "";
       }
-    } else if (wordStates[wi] !== "u") {
+    } else {
+      state.nextWordTime = Math.min(state.nextWordTime, w.s);
+      if (wordStates[wi] === "u") continue;
       wordStates[wi] = "u";
       sp.classList.remove("sung", "singing");
       sp.style.removeProperty("--wp-solid");
@@ -1935,6 +2035,21 @@ function updateLyricsLayout(force = false) {
 
 // ---------- Queue & Comments ----------
 function renderQueue() {
+  if (!state.queueDirty) {
+    const prev = state.renderedQueueIndex;
+    if (prev === state.trackIndex) return;
+    const rows = el.queueList.children;
+    const oldRow = rows[prev], newRow = rows[state.trackIndex];
+    if (oldRow && newRow) {
+      oldRow.classList.remove("active");
+      oldRow.querySelector(".qi-num").textContent = String(prev + 1).padStart(2, "0");
+      newRow.classList.add("active");
+      newRow.querySelector(".qi-num").innerHTML = '<span class="qi-eq"><i></i><i></i><i></i></span>';
+      state.renderedQueueIndex = state.trackIndex;
+      return;
+    }
+  }
+  state.renderedQueueIndex = state.trackIndex;
   state.queueDirty = false;
   el.queueCount.textContent = `${queue.length} 首歌曲`;
   el.queueList.innerHTML = queue
@@ -1960,6 +2075,59 @@ function renderComments() {
   el.commentsList.innerHTML = list
     .map((c) => `<div class="comment-card"><div class="comment-avatar">${c.avatar ? `<img src="${proxyImg(c.avatar)}" loading="lazy" decoding="async" alt="" />` : escHtml(c.user[0])}</div><div class="comment-body"><div class="comment-head"><span class="comment-user">${escHtml(c.user)}</span><span class="comment-time">${escHtml(c.time)} · ${c.likes} 赞</span></div><p class="comment-text">${escHtml(c.text)}</p></div></div>`)
     .join("");
+}
+
+// A capsule's normals point away from its centre line. Sample back towards
+// the centre along the curved lip. The flat interior has zero displacement.
+function capsuleMap(width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  const pixels = ctx.createImageData(width, height);
+  const r = height / 2;
+  for (let y = 0; y < height; y++) {
+    const dy = r - y - .5;
+    for (let x = 0; x < width; x++) {
+      const dx = clamp(x + .5, r, width - r) - x - .5;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      const lip = clamp((distance / r - .68) / .32, 0, 1);
+      const bend = 126 * lip * lip / Math.max(distance, 1);
+      const i = (y * width + x) * 4;
+      pixels.data[i] = 128 + dx * bend;
+      pixels.data[i + 1] = 128 + dy * bend;
+      pixels.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  return canvas.toDataURL();
+}
+
+// Bake only when the size settles. Leave CSS frost in place on low power.
+let glassObserver, glassTimer;
+function syncPlayLens() {
+  const enabled = settings.theme === "glass" && state.clientConfig.perfMode !== "ultra";
+  if (!enabled) {
+    clearTimeout(glassTimer);
+    glassObserver?.disconnect();
+    glassObserver = null;
+    return;
+  }
+  if (glassObserver || !window.ResizeObserver || !CSS.supports("backdrop-filter", "url(#playLens)")) return;
+  const button = el.homeRoamBtn.querySelector(".feature-play");
+  const image = document.querySelector("#playLens feImage");
+  glassObserver = new ResizeObserver(() => {
+    clearTimeout(glassTimer);
+    glassTimer = setTimeout(() => {
+      const w = button.offsetWidth, h = button.offsetHeight;
+      const size = `${w}x${h}`;
+      if (!h || w < h || image.dataset.size === size) return;
+      image.setAttribute("href", capsuleMap(w, h));
+      image.dataset.size = size;
+      button.style.setProperty("--lens", "url(#playLens)");
+    }, 100);
+  });
+  glassObserver.observe(button);
 }
 
 // ---------- Pure-GPU CSS Ambient Fluid Palette Updater (0 canvas draws, 0Hz once converged!) ----------
@@ -2013,11 +2181,16 @@ function renderBackground(nowMs, force = false) {
 }
 
 function renderVisualizer(nowMs) {
-  if (!settings.showViz || state.clientConfig.perfMode === "ultra") { el.vizCanvas.classList.add("hidden"); return; }
-  el.vizCanvas.classList.remove("hidden");
+  const hidden = !settings.showViz || state.clientConfig.perfMode === "ultra";
+  if (state.vizHidden !== hidden) {
+    el.vizCanvas.classList.toggle("hidden", hidden);
+    state.vizHidden = hidden;
+    state.vizWasIdle = false;
+  }
+  if (hidden) return;
   if (!state.isPlaying && state.vizWasIdle) return;
   const minInterval = document.hasFocus() ? 40 : 120;
-  if (nowMs - state.lastVizDrawMs < minInterval) return;
+  if (state.isPlaying && nowMs - state.lastVizDrawMs < minInterval) return;
   state.lastVizDrawMs = nowMs;
 
   const W = el.vizCanvas.width, H = el.vizCanvas.height;
@@ -2092,6 +2265,7 @@ function applySettings(persist = true, scope = "all") {
   }
 
   document.documentElement.setAttribute("data-theme", settings.theme);
+  syncPlayLens();
   el.themeCards.forEach((c) => c.classList.toggle("active", c.dataset.theme === settings.theme));
   root.setProperty("--lyric-font-size", `${settings.fontSize}px`);
   root.setProperty("--lyric-letter-spacing", `${settings.letterSpacing}em`);
@@ -2175,9 +2349,26 @@ function applySettings(persist = true, scope = "all") {
   wakeLoop();
 }
 
-// ---------- Main Loop (First-Principles Adaptive Sleep: 0Hz idle, 4Hz non-lyric, 60Hz active lyric!) ----------
+// Wheel motion stays on every display frame. Once settled, use the earliest
+// visible change (including the same 80 ms line lead as findActiveLineIndex).
+function lyricFrameDelay(now, lines) {
+  let delay = state.lastProgDrawMs + 100 - now;
+  if (!state.vizHidden) {
+    delay = Math.min(delay, state.lastVizDrawMs + (document.hasFocus() ? 40 : 120) - now);
+  }
+  const next = lines?.[state.activeLineIndex + 1];
+  const msPerSec = 1000 / (Number(settings.playbackRate) || 1);
+  if (next) delay = Math.min(delay, (next.start - 0.08 - state.currentTime) * msPerSec);
+  if (settings.wordHighlight && lines?.length) {
+    const word = (state.nextWordTime - state.currentTime) * msPerSec;
+    delay = Math.min(delay, Math.max(word, state.lastWordsDrawMs + 33 - now));
+  }
+  return delay;
+}
+
 function tick(now) {
   state.loopRunning = false;
+  state.rafId = 0;
   if (document.hidden || state.appHidden) return;
 
   const dt = Math.min(0.25, Math.max(0.001, (now - state.lastFrameTime) / 1000));
@@ -2187,7 +2378,8 @@ function tick(now) {
   const dur = audio.usingLocalFile && isFinite(audio.audioEl.duration) && audio.audioEl.duration > 1 ? audio.audioEl.duration : (track?.duration || 180);
   state.duration = dur;
 
-  if (state.isPlaying) {
+  const advancing = state.isPlaying && !state.trackLoading;
+  if (advancing) {
     if (audio.usingLocalFile) {
       const t = audio.getLocalTime();
       if (t !== null && isFinite(t)) state.currentTime = t;
@@ -2226,17 +2418,16 @@ function tick(now) {
     updateActiveLineWords(false);
   }
 
-  // Only drive rAF when actively viewing lyrics (playing/springing) or palette crossfading!
-  // On home/playlist/queue/comments while playing: calm 4Hz timer + GPU CSS transition = ~0% CPU!
-  // When paused & settled: TRUE 0.00 Hz sleep!
-  if ((inLyrics && (state.isPlaying || wheelMoving)) || !state.paletteConverged) {
+  // A track change or pause from inside tick may already have queued a frame.
+  if (state.loopRunning) return;
+  let delay = Infinity;
+  if (advancing) delay = inLyrics ? lyricFrameDelay(now, track?.lyrics) : 250;
+  if (!state.paletteConverged) delay = Math.min(delay, state.lastBgDrawMs + 40 - now);
+  if (wheelMoving || delay <= 16) {
     state.loopRunning = true;
     state.rafId = requestAnimationFrame(tick);
-  } else if (state.isPlaying) {
-    state.calmTimer = setTimeout(() => {
-      state.calmTimer = 0;
-      wakeLoop();
-    }, 250);
+  } else if (Number.isFinite(delay)) {
+    state.calmTimer = setTimeout(wakeLoop, Math.max(0, delay - 8 - (performance.now() - now)));
   }
 }
 
@@ -2308,6 +2499,7 @@ function applyClientConfigUI(cfg) {
   state.clientConfig = { ...state.clientConfig, ...cfg };
   const pm = state.clientConfig.perfMode || "balanced";
   document.documentElement.setAttribute("data-perf", pm);
+  syncPlayLens();
   if (el.perfModeHint) el.perfModeHint.textContent = PERF_HINTS[pm] || PERF_HINTS.balanced;
   el.perfModeSeg?.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.val === pm));
   el.cacheMaxSeg?.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.val === String(state.clientConfig.cacheMaxMB ?? 1024)));
@@ -2326,9 +2518,9 @@ function applyClientConfigUI(cfg) {
   if (state.immersiveOpen) updateWheelPositions(true);
 }
 
-async function refreshClientConfig() {
+async function refreshClientConfig(withStats = true) {
   try {
-    const res = await apiJson("/api/client/config");
+    const res = await apiJson(withStats ? "/api/client/config" : "/api/client/config?stats=0");
     if (res?.ok) {
       applyClientConfigUI(res.config);
       renderCacheStats(res.stats);
@@ -2396,9 +2588,13 @@ function bindEvents() {
     if (state.searchQuery) runSearch(state.searchQuery);
   }));
 
-  // Home Hero & Links
-  el.heroRadarCard.addEventListener("click", () => { if (state.homeDailySongs.length) replaceQueueAndPlay(state.homeDailySongs, 0, false); else openImmersive("lyrics"); });
-  el.heroCityCard.addEventListener("click", () => { if (state.homePlaylists[0]) openPlaylist(state.homePlaylists[0].id); });
+  // Keep the same lists, queue and playback position when changing layouts.
+  el.homeLayouts.forEach(btn => btn.addEventListener("click", () => {
+    applyHomeLayout(btn.dataset.layout);
+    saveSettings();
+  }));
+  el.homeRoamBtn.addEventListener("click", () => el.roamNavBtn.click());
+  el.homeDailyBtn.addEventListener("click", () => switchAppView("daily"));
   el.viewAllPlaylistsBtn.addEventListener("click", () => switchAppView("allPlaylists"));
   el.backHomeFromAllBtn.addEventListener("click", () => switchAppView("home"));
   el.playAllDailyBtn.addEventListener("click", () => { if (state.homeDailySongs.length) replaceQueueAndPlay(state.homeDailySongs, 0, false); });
@@ -2601,6 +2797,7 @@ function bindEvents() {
     e.target.value = "";
     if (!f) return;
     queue.push({ id: 0, title: f.name.replace(/\.[^.]+$/, ""), artist: "本地导入", album: "本地文件", duration: 180, isLocal: true, localUrl: URL.createObjectURL(f), source: "local", lyrics: [] });
+    state.queueDirty = true;
     playTrackAt(queue.length - 1, true);
   });
   el.importLrcBtn.addEventListener("click", () => el.lrcFileInput.click());
@@ -2608,8 +2805,10 @@ function bindEvents() {
     const f = e.target.files?.[0];
     e.target.value = "";
     if (!f) return;
+    const token = state.playRequestToken;
     const parsed = parseLrcClient(await f.text());
-    if (parsed.length) { currentTrack().lyrics = parsed; state.currentLyricsSource = "导入 LRC"; updateLyricChip(); buildLyricsDom(); showToast(`已加载 ${parsed.length} 行歌词`); }
+    if (token !== state.playRequestToken) return;
+    if (parsed.length) { currentTrack().lyrics = parsed; state.currentLyricsSource = "导入 LRC"; state.currentHasYrc = false; updateLyricChip(); buildLyricsDom(); showToast(`已加载 ${parsed.length} 行歌词`); }
   });
 
   // Themes & Settings
@@ -2645,7 +2844,13 @@ function bindEvents() {
   });
   el.editCustomCssBtn.addEventListener("click", async () => { if (window.pywebview?.api?.open_custom_css) await window.pywebview.api.open_custom_css(); else await apiJson("/api/skin/open", { method: "POST" }); showToast("已打开 custom.css"); });
   el.reloadSkinBtn.addEventListener("click", reloadCustomSkin);
-  el.resetSettingsBtn.addEventListener("click", () => { state.activePreset = "apple"; Object.assign(settings, DEFAULT_SETTINGS); applySettings(); showToast("已恢复默认设置"); });
+  el.resetSettingsBtn.addEventListener("click", () => {
+    state.activePreset = "apple";
+    Object.assign(settings, DEFAULT_SETTINGS);
+    applyHomeLayout(settings.homeLayout);
+    applySettings();
+    showToast("已恢复默认设置");
+  });
 
   // Categorized settings tabs
   el.drawerTabs.forEach((tab) => tab.addEventListener("click", () => {
@@ -2877,11 +3082,13 @@ function bindEvents() {
   audio.onLocalEnded = () => { if (state.repeat) nextTrack(); else setPlaying(false); };
   audio.onLocalError = async () => {
     const t = currentTrack();
+    const token = state.playRequestToken;
     if (t?.id && !state.audioRetriedNocache && t.source === "netease") {
       state.audioRetriedNocache = true;
       const curPos = state.currentTime;
       try {
-        const res = await apiJson(`/api/song/url?id=${t.id}&level=${encodeURIComponent(settings.audioLevel)}&nocache=1`);
+        const res = await apiJson(`/api/song/url?id=${t.id}&level=${encodeURIComponent(settings.audioLevel)}&nocache=1`, { signal: state.trackRequests?.signal });
+        if (token !== state.playRequestToken) return;
         if (t === currentTrack() && res?.ok && res.url) {
           audio.useLocalAudio(`/api/proxy/audio?id=${t.id}&level=${encodeURIComponent(settings.audioLevel)}&url=${encodeURIComponent(res.url)}`, curPos);
           if (state.isPlaying) audio.start();
@@ -2889,8 +3096,10 @@ function bindEvents() {
         }
       } catch {}
     }
-    setPlaying(false);
-    showToast("音频加载失败或链接已过期", 2400);
+    if (token === state.playRequestToken) {
+      setPlaying(false);
+      showToast("音频加载失败或链接已过期", 2400);
+    }
   };
 }
 
@@ -2903,6 +3112,7 @@ async function init() {
   el.repeatBtn.classList.add("active");
   el.miniRepeatBtn.classList.add("active");
   syncMuteUI();
+  applyHomeLayout(settings.homeLayout);
   applySettings(false);
   bindEvents();
   refreshTrackMetrics();
@@ -2912,10 +3122,14 @@ async function init() {
   renderBackground(performance.now(), true);
   wakeLoop();
   // Parallel cold start: load client config, account & SWR disk-cached home simultaneously!
-  await Promise.all([refreshClientConfig(), fetchAccount(false), loadHome()]);
-  if (state.account.loggedIn) await loadSidebarPlaylists();
+  const config = refreshClientConfig(false);
+  void fetchAccount(false).then(() => {
+    if (state.account.loggedIn) return loadSidebarPlaylists();
+  });
+  void loadHome();
+  await config;
   // Restore last played track & position cleanly (paused, ready to press Space!)
-  if (state.clientConfig.rememberPlayback) {
+  if (state.clientConfig.rememberPlayback && !state.playRequestToken && !state.isPlaying && !state.currentTime) {
     try {
       const raw = localStorage.getItem(PLAYBACK_KEY);
       if (raw) {
@@ -2941,6 +3155,7 @@ async function init() {
         }
         if (snap.track?.id && snap.track.source === "netease") {
           queue.unshift({ ...snap.track, lyrics: [] });
+          state.queueDirty = true;
           playTrackAt(0, false, Number(snap.time || 0));
         }
       }

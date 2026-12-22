@@ -2,6 +2,7 @@
 
 use crate::cache::{unix_now, CacheManager};
 use crate::crypto::{eapi_encrypt, weapi_encrypt};
+use crate::json_cache::{JsonBody, JsonCache};
 use crate::win32::{dpapi_protect, dpapi_unprotect};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use image::{ImageBuffer, Rgba};
@@ -23,15 +24,29 @@ const UA_WEB: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.
 struct State {
     cookies: HashMap<String, String>,
     profile: Option<Value>,
-    liked_ids: HashSet<i64>,
+    liked_ids: Arc<HashSet<i64>>,
     user_playlists_count: usize,
-    home_cache: Option<(Instant, Value)>,
+    home_cache: Option<(Instant, JsonBody)>,
     upl_cache: Option<(Instant, Vec<Value>)>,
-    pl_cache: HashMap<(i64, i32), (Instant, Value)>,
+    pl_cache: HashMap<(i64, i32), (Instant, JsonBody)>,
     url_cache: HashMap<(i64, String), (Instant, Value)>,
-    lyrics_cache: HashMap<i64, Value>,
-    comments_cache: HashMap<(i64, i32, i32), (Instant, Value)>,
     swr_inflight: HashSet<String>,
+}
+
+// Expire by absolute deadline. A disk hit must not start a new freshness period.
+fn insert_timed<K: Eq + std::hash::Hash + Clone, V>(
+    map: &mut HashMap<K, (Instant, V)>, key: K, value: V, ttl: Duration, capacity: usize,
+) {
+    let now = Instant::now();
+    if map.len() >= capacity && !map.contains_key(&key) {
+        map.retain(|_, (expires, _)| *expires > now);
+        if map.len() >= capacity {
+            if let Some(oldest) = map.iter().min_by_key(|(_, (expires, _))| *expires).map(|(k, _)| k.clone()) {
+                map.remove(&oldest);
+            }
+        }
+    }
+    map.insert(key, (now + ttl, value));
 }
 
 #[derive(Clone)]
@@ -40,6 +55,8 @@ pub struct NeteaseClient {
     pub proxy_http: Client,
     cache: CacheManager,
     state: Arc<RwLock<State>>,
+    lyrics: Arc<JsonCache<i64>>,
+    comments: Arc<JsonCache<(i64, i32, i32)>>,
     dpapi_path: PathBuf,
     legacy_json_path: PathBuf,
 }
@@ -58,12 +75,14 @@ impl NeteaseClient {
             .user_agent(UA_WEB)
             .build()
             .expect("proxy http client");
-        let data_dir = crate::cache::app_data_dir();
+        let data_dir = cache.data_dir().to_path_buf();
         let me = Self {
             http,
             proxy_http,
             cache,
             state: Arc::new(RwLock::new(State::default())),
+            lyrics: Arc::new(JsonCache::new(128, Duration::from_secs(30 * 86400))),
+            comments: Arc::new(JsonCache::new(48, Duration::from_secs(120))),
             dpapi_path: data_dir.join("session.dpapi"),
             legacy_json_path: data_dir.join("session.json"),
         };
@@ -139,9 +158,10 @@ impl NeteaseClient {
             g.home_cache = None;
             g.upl_cache = None;
             g.pl_cache.clear();
-            g.comments_cache.clear();
             g.url_cache.clear();
         }
+        self.lyrics.clear();
+        self.comments.clear();
         if clear_disk_meta {
             for pfx in ["home_", "upl_", "pl_"] {
                 self.cache.delete_meta_prefix(pfx);
@@ -373,7 +393,7 @@ impl NeteaseClient {
             g.cookies.clear();
             Self::default_cookies(&mut g.cookies);
             g.profile = None;
-            g.liked_ids.clear();
+            g.liked_ids = Arc::default();
             g.user_playlists_count = 0;
         }
         self.clear_data_caches(true);
@@ -400,7 +420,7 @@ impl NeteaseClient {
         if let Ok(res) = self.weapi("song/like/get", json!({ "uid": uid }), false) {
             if let Some(arr) = res.get("ids").and_then(|v| v.as_array()) {
                 let ids: HashSet<i64> = arr.iter().filter_map(|v| v.as_i64()).collect();
-                self.state.write().liked_ids = ids;
+                self.state.write().liked_ids = Arc::new(ids);
             }
         }
     }
@@ -420,9 +440,9 @@ impl NeteaseClient {
                     {
                         let mut g = self.state.write();
                         if like {
-                            g.liked_ids.insert(song_id);
+                            Arc::make_mut(&mut g.liked_ids).insert(song_id);
                         } else {
-                            g.liked_ids.remove(&song_id);
+                            Arc::make_mut(&mut g.liked_ids).remove(&song_id);
                         }
                         g.home_cache = None;
                         g.pl_cache.clear();
@@ -449,38 +469,38 @@ impl NeteaseClient {
         });
     }
 
-    fn fetch_home_live(&self) -> Value {
+    fn fetch_home_live(&self) -> JsonBody {
         let logged_in = self.has_login_cookie() && self.state.read().profile.is_some();
         let uid = if logged_in { self.current_uid() } else { 0 };
         if logged_in && self.state.read().liked_ids.is_empty() {
             self.refresh_liked_ids();
         }
-        let liked = self.state.read().liked_ids.clone();
-
         let me1 = self.clone();
-        let liked1 = liked.clone();
         let daily_handle = std::thread::spawn(move || -> Vec<Value> {
             if !logged_in {
                 return Vec::new();
             }
+            let liked = me1.state.read().liked_ids.clone();
             me1.weapi("v3/discovery/recommend/songs", json!({}), false)
                 .ok()
-                .and_then(|r| r.pointer("/data/dailySongs").and_then(|a| a.as_array()).cloned())
-                .map(|arr| arr.iter().take(20).map(|s| normalize_song(s, &liked1)).collect())
+                .and_then(|r| r.pointer("/data/dailySongs")?.as_array()
+                    .map(|arr| arr.iter().take(20).map(|s| normalize_song(s, &liked)).collect()))
                 .unwrap_or_default()
         });
 
         let playlists: Vec<Value> = self
             .weapi("personalized/playlist", json!({ "limit": 12, "total": true, "n": 1000 }), false)
             .ok()
-            .and_then(|r| r.get("result").and_then(|a| a.as_array()).cloned())
-            .map(|arr| arr.iter().take(12).map(normalize_playlist).collect())
+            .and_then(|r| r.get("result")?.as_array()
+                .map(|arr| arr.iter().take(12).map(normalize_playlist).collect()))
             .unwrap_or_default();
 
         let mut daily = daily_handle.join().unwrap_or_default();
         if daily.is_empty() {
-            if let Ok(det) = self.get_playlist_detail(3778678, 20) {
-                daily = det.get("songs").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+            if let Ok(body) = self.get_playlist_detail(3778678, 20) {
+                #[derive(serde::Deserialize)]
+                struct TopSongs { songs: Vec<Value> }
+                daily = serde_json::from_slice::<TopSongs>(&body).map(|d| d.songs).unwrap_or_default();
             }
         }
         let out = json!({
@@ -489,14 +509,15 @@ impl NeteaseClient {
             "dailySongs": daily,
             "playlists": playlists,
         });
+        let bytes = Arc::new(serde_json::to_vec(&out).expect("serialize home"));
         if !playlists.is_empty() || !daily.is_empty() {
-            self.state.write().home_cache = Some((Instant::now(), out.clone()));
+            self.state.write().home_cache = Some((Instant::now(), bytes.clone()));
             self.cache.put_meta(&format!("home_{}", uid), &out);
         }
-        out
+        bytes
     }
 
-    pub fn get_home(&self) -> Value {
+    pub fn get_home(&self) -> JsonBody {
         if let Some((ts, ref data)) = self.state.read().home_cache {
             if ts.elapsed().as_secs() < 300 {
                 return data.clone();
@@ -513,7 +534,7 @@ impl NeteaseClient {
                     let _ = me.fetch_home_live();
                 });
             }
-            return val;
+            return Arc::new(serde_json::to_vec(&val).expect("serialize cached home"));
         }
         self.fetch_home_live()
     }
@@ -522,8 +543,8 @@ impl NeteaseClient {
         let pls: Vec<Value> = self
             .weapi("user/playlist", json!({ "uid": uid, "limit": 100, "offset": 0, "includeVideo": false }), false)
             .ok()
-            .and_then(|r| r.get("playlist").and_then(|a| a.as_array()).cloned())
-            .map(|arr| arr.iter().map(normalize_playlist).collect())
+            .and_then(|r| r.get("playlist")?.as_array()
+                .map(|arr| arr.iter().map(normalize_playlist).collect()))
             .unwrap_or_default();
         if !pls.is_empty() {
             let mut g = self.state.write();
@@ -547,18 +568,15 @@ impl NeteaseClient {
         }
         let key = format!("upl_{}", uid);
         let (disk, fresh) = self.cache.get_meta(&key, 300.0);
-        if let Some(val) = disk {
-            if let Some(arr) = val.as_array() {
-                let vec = arr.clone();
-                self.state.write().user_playlists_count = vec.len();
-                if !fresh {
-                    let me = self.clone();
-                    self.run_swr(key, move || {
-                        let _ = me.fetch_user_playlists_live(uid);
-                    });
-                }
-                return vec;
+        if let Some(Value::Array(pls)) = disk {
+            self.state.write().user_playlists_count = pls.len();
+            if !fresh {
+                let me = self.clone();
+                self.run_swr(key, move || {
+                    let _ = me.fetch_user_playlists_live(uid);
+                });
             }
+            return pls;
         }
         self.fetch_user_playlists_live(uid)
     }
@@ -579,57 +597,56 @@ impl NeteaseClient {
         out
     }
 
-    fn fetch_playlist_detail_live(&self, pid: i64, limit: i32) -> Result<Value, String> {
-        if self.has_login_cookie() && self.state.read().profile.is_some() && self.state.read().liked_ids.is_empty() {
+    fn playlist_body(&self, pid: i64, limit: i32, data: &Value, ttl: Duration) -> JsonBody {
+        let body = Arc::new(serde_json::to_vec(data).expect("serialize playlist"));
+        if !ttl.is_zero() && body.len() <= 512 * 1024 {
+            insert_timed(&mut self.state.write().pl_cache, (pid, limit), body.clone(), ttl, 32);
+        }
+        body
+    }
+
+    fn fetch_playlist_detail_live(&self, pid: i64, limit: i32) -> Result<JsonBody, String> {
+        let need_likes = {
+            let g = self.state.read();
+            g.profile.is_some() && g.liked_ids.is_empty()
+        };
+        if need_likes && self.has_login_cookie() {
             self.refresh_liked_ids();
         }
-        let res = self.weapi("v6/playlist/detail", json!({ "id": pid, "n": 100000, "s": 8 }), false)?;
+        let res = self.weapi("v6/playlist/detail", json!({ "id": pid, "n": limit.clamp(1, 100000), "s": 8 }), false)?;
         let pl = res.get("playlist").ok_or_else(|| "歌单不存在".to_string())?;
         let playlist = normalize_playlist(pl);
         let liked = self.state.read().liked_ids.clone();
-        let track_ids: Vec<i64> = pl
-            .get("trackIds")
-            .and_then(|v| v.as_array())
-            .map(|a| a.iter().filter_map(|t| t.get("id").and_then(|v| v.as_i64())).take(limit.max(1) as usize).collect())
-            .unwrap_or_default();
-        let tracks_raw = pl.get("tracks").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-        let songs = if tracks_raw.len() >= track_ids.len() && !track_ids.is_empty() {
-            let by_id: HashMap<i64, &Value> = tracks_raw
-                .iter()
-                .filter_map(|t| t.get("id").and_then(|v| v.as_i64()).map(|id| (id, t)))
-                .collect();
-            track_ids.iter().filter_map(|id| by_id.get(id).map(|v| normalize_song(v, &liked))).collect()
-        } else {
-            self.get_songs_detail(&track_ids, &liked)
-        };
-        let out = json!({
-            "playlist": playlist,
-            "songs": songs,
-        });
-        if !songs.is_empty() {
-            self.state.write().pl_cache.insert((pid, limit), (Instant::now(), out.clone()));
+        let songs = playlist_songs(pl, limit.max(1) as usize, &liked, |ids| self.get_songs_detail(ids, &liked));
+        let cacheable = !songs.is_empty();
+        let mut out = json!({});
+        out["playlist"] = playlist;
+        out["songs"] = Value::Array(songs);
+        let ttl = if cacheable { Duration::from_secs(120) } else { Duration::ZERO };
+        let body = self.playlist_body(pid, limit, &out, ttl);
+        if cacheable {
             self.cache.put_meta(&format!("pl_{}_{}", pid, limit), &out);
         }
-        Ok(out)
+        Ok(body)
     }
 
-    pub fn get_playlist_detail(&self, pid: i64, limit: i32) -> Result<Value, String> {
+    pub fn get_playlist_detail(&self, pid: i64, limit: i32) -> Result<JsonBody, String> {
         let ck = (pid, limit);
-        if let Some((ts, ref det)) = self.state.read().pl_cache.get(&ck) {
-            if ts.elapsed().as_secs() < 120 {
+        if let Some((expires, ref det)) = self.state.read().pl_cache.get(&ck) {
+            if *expires > Instant::now() {
                 return Ok(det.clone());
             }
         }
         let mk = format!("pl_{}_{}", pid, limit);
-        let (disk, fresh) = self.cache.get_meta(&mk, 180.0);
-        if let Some(val) = disk {
-            if !fresh {
+        if let Some((val, age)) = self.cache.read_meta(&mk) {
+            let remaining = (180.0 - age).clamp(0.0, 120.0);
+            if remaining == 0.0 {
                 let me = self.clone();
                 self.run_swr(mk, move || {
                     let _ = me.fetch_playlist_detail_live(pid, limit);
                 });
             }
-            return Ok(val);
+            return Ok(self.playlist_body(pid, limit, &val, Duration::from_secs_f64(remaining)));
         }
         self.fetch_playlist_detail_live(pid, limit)
     }
@@ -639,16 +656,47 @@ impl NeteaseClient {
         if kw.is_empty() {
             return json!({ "songs": [], "playlists": [] });
         }
-        let res = match self.weapi(
-            "cloudsearch/get/web",
-            json!({ "s": kw, "type": search_type, "limit": limit, "offset": 0, "total": true }),
-            false,
-        ) {
-            Ok(v) => v,
-            Err(_) => return json!({ "songs": [], "playlists": [], "total": 0 }),
+        let is_playlist = search_type == 1000;
+        let payload = json!({ "s": kw, "type": search_type, "limit": limit, "offset": 0, "total": true });
+
+        let has_valid_result = |v: &Value| -> bool {
+            if v.get("code").and_then(|c| c.as_i64()) != Some(200) {
+                return false;
+            }
+            let Some(r) = v.get("result") else { return false };
+            if is_playlist {
+                r.get("playlists").and_then(|a| a.as_array()).is_some()
+                    || r.get("playlistCount").and_then(|c| c.as_i64()) == Some(0)
+            } else {
+                r.get("songs").and_then(|a| a.as_array()).is_some()
+                    || r.get("songCount").and_then(|c| c.as_i64()) == Some(0)
+            }
         };
-        let result = res.get("result").cloned().unwrap_or(Value::Null);
-        if search_type == 1000 {
+
+        let mut used_fallback = false;
+        let mut res: Option<Value> = None;
+
+        // cloudsearch/get/web rejects unauthenticated calls (code 50000005);
+        // use it when logged in and fall back to search/get/web on error/guest mode.
+        if self.has_login_cookie() {
+            if let Ok(v) = self.weapi("cloudsearch/get/web", payload.clone(), false) {
+                if has_valid_result(&v) {
+                    res = Some(v);
+                }
+            }
+        }
+        if res.is_none() {
+            used_fallback = true;
+            if let Ok(v) = self.weapi("search/get/web", payload, false) {
+                res = Some(v);
+            }
+        }
+
+        let Some(res) = res else {
+            return json!({ "songs": [], "playlists": [], "total": 0 });
+        };
+        let result = res.get("result").unwrap_or(&Value::Null);
+        if is_playlist {
             let pls: Vec<Value> = result
                 .get("playlists")
                 .and_then(|v| v.as_array())
@@ -660,11 +708,37 @@ impl NeteaseClient {
             })
         } else {
             let liked = self.state.read().liked_ids.clone();
-            let songs: Vec<Value> = result
+            let raw_songs = result
                 .get("songs")
                 .and_then(|v| v.as_array())
-                .map(|a| a.iter().map(|s| normalize_song(s, &liked)).collect())
+                .map(Vec::as_slice)
                 .unwrap_or_default();
+            let songs: Vec<Value> = if used_fallback && !raw_songs.is_empty() {
+                // search/get/web omits album picUrl; hydrate full metadata in one batch call.
+                let ids: Vec<i64> = raw_songs
+                    .iter()
+                    .filter_map(|s| s.get("id").and_then(|v| v.as_i64()).filter(|&id| id > 0))
+                    .collect();
+                let mut detail_by_id: HashMap<i64, Value> = self
+                    .get_songs_detail(&ids, &liked)
+                    .into_iter()
+                    .filter_map(|s| s.get("id").and_then(|v| v.as_i64()).map(|id| (id, s)))
+                    .collect();
+                raw_songs
+                    .iter()
+                    .map(|raw| {
+                        let id = raw.get("id").and_then(|v| v.as_i64()).unwrap_or(0);
+                        detail_by_id
+                            .remove(&id)
+                            .unwrap_or_else(|| normalize_song(raw, &liked))
+                    })
+                    .collect()
+            } else {
+                raw_songs
+                    .iter()
+                    .map(|s| normalize_song(s, &liked))
+                    .collect()
+            };
             json!({
                 "songs": songs,
                 "total": result.get("songCount").and_then(|v| v.as_i64()).unwrap_or(0),
@@ -679,8 +753,8 @@ impl NeteaseClient {
         };
         let ck = (song_id, lvl.to_string());
         if !nocache {
-            if let Some((ts, ref hit)) = self.state.read().url_cache.get(&ck) {
-                if ts.elapsed().as_secs() < 600 {
+            if let Some((expires, ref hit)) = self.state.read().url_cache.get(&ck) {
+                if *expires > Instant::now() {
                     return hit.clone();
                 }
             }
@@ -706,7 +780,7 @@ impl NeteaseClient {
                         "isTrial": !ft.is_null(),
                         "cached": false,
                     });
-                    self.state.write().url_cache.insert(ck, (Instant::now(), out.clone()));
+                    insert_timed(&mut self.state.write().url_cache, ck, out.clone(), Duration::from_secs(600), 256);
                     return out;
                 }
             }
@@ -738,7 +812,7 @@ impl NeteaseClient {
                         "isTrial": !ft.is_null(),
                         "cached": false,
                     });
-                    self.state.write().url_cache.insert(ck, (Instant::now(), out.clone()));
+                    insert_timed(&mut self.state.write().url_cache, ck, out.clone(), Duration::from_secs(600), 256);
                     return out;
                 }
             }
@@ -746,15 +820,15 @@ impl NeteaseClient {
         json!({ "ok": false, "error": "该歌曲暂无播放版权或需要开通相应会员权限", "cached": false })
     }
 
-    pub fn get_lyrics(&self, song_id: i64) -> Value {
-        if let Some(hit) = self.state.read().lyrics_cache.get(&song_id) {
-            return hit.clone();
-        }
+    pub fn get_lyrics(&self, song_id: i64) -> JsonBody {
+        self.lyrics.get_or_load(song_id, || self.load_lyrics(song_id))
+    }
+
+    fn load_lyrics(&self, song_id: i64) -> Value {
         let mk = format!("lyric_{}", song_id);
         let (disk, fresh) = self.cache.get_meta(&mk, 30.0 * 86400.0);
         if let Some(val) = disk {
             if fresh {
-                self.state.write().lyrics_cache.insert(song_id, val.clone());
                 return val;
             }
         }
@@ -780,26 +854,24 @@ impl NeteaseClient {
                 source = "LRC 同步";
             }
         }
-        let out = json!({
+        let has_lines = !lines.is_empty();
+        let mut out = json!({
             "ok": true,
             "hasWordTiming": source == "YRC 逐字",
             "source": if source.is_empty() { "纯音乐 / 暂无歌词" } else { source },
-            "lines": lines,
         });
-        self.state.write().lyrics_cache.insert(song_id, out.clone());
-        if !lines.is_empty() {
+        out["lines"] = Value::Array(lines);
+        if has_lines {
             self.cache.put_meta(&mk, &out);
         }
         out
     }
 
-    pub fn get_comments(&self, song_id: i64, limit: i32, offset: i32) -> Value {
-        let ck = (song_id, limit, offset);
-        if let Some((ts, ref c)) = self.state.read().comments_cache.get(&ck) {
-            if ts.elapsed().as_secs() < 120 {
-                return c.clone();
-            }
-        }
+    pub fn get_comments(&self, song_id: i64, limit: i32, offset: i32) -> JsonBody {
+        self.comments.get_or_load((song_id, limit, offset), || self.load_comments(song_id, limit, offset))
+    }
+
+    fn load_comments(&self, song_id: i64, limit: i32, offset: i32) -> Value {
         let res = self
             .weapi(
                 &format!("v1/resource/comments/R_SO_4_{}", song_id),
@@ -808,7 +880,7 @@ impl NeteaseClient {
             )
             .unwrap_or(Value::Null);
         let norm = |c: &Value| -> Value {
-            let u = c.get("user").cloned().unwrap_or(Value::Null);
+            let u = c.get("user").unwrap_or(&Value::Null);
             json!({
                 "id": c.get("commentId").cloned().unwrap_or(json!(0)),
                 "user": u.get("nickname").and_then(|v| v.as_str()).unwrap_or("网易云乐迷"),
@@ -819,13 +891,11 @@ impl NeteaseClient {
                 "text": c.get("content").and_then(|v| v.as_str()).unwrap_or(""),
             })
         };
-        let out = json!({
+        json!({
             "total": res.get("total").and_then(|v| v.as_i64()).unwrap_or(0),
             "hotComments": res.get("hotComments").and_then(|v| v.as_array()).map(|a| a.iter().take(15).map(norm).collect::<Vec<_>>()).unwrap_or_default(),
             "comments": res.get("comments").and_then(|v| v.as_array()).map(|a| a.iter().take(limit.max(1) as usize).map(norm).collect::<Vec<_>>()).unwrap_or_default(),
-        });
-        self.state.write().comments_cache.insert(ck, (Instant::now(), out.clone()));
-        out
+        })
     }
 }
 
@@ -851,6 +921,46 @@ fn make_qr_data_url(content: &str) -> Result<String, String> {
     let mut buf = Cursor::new(Vec::new());
     img.write_to(&mut buf, image::ImageFormat::Png).map_err(|e| e.to_string())?;
     Ok(format!("data:image/png;base64,{}", B64.encode(buf.into_inner())))
+}
+
+fn playlist_songs(
+    pl: &Value, limit: usize, liked: &HashSet<i64>, fetch_missing: impl FnOnce(&[i64]) -> Vec<Value>,
+) -> Vec<Value> {
+    let id = |t: &Value| t.get("id").and_then(Value::as_i64);
+    let tracks = pl.get("tracks").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let ids: Vec<_> = pl.get("trackIds").and_then(Value::as_array).into_iter().flatten()
+        .filter_map(id).take(limit).collect();
+    if ids.is_empty() {
+        return tracks.iter().take(limit).map(|t| normalize_song(t, liked)).collect();
+    }
+    if tracks.len() >= ids.len() && tracks.iter().zip(&ids).all(|(t, &expected)| id(t) == Some(expected)) {
+        return tracks[..ids.len()].iter().map(|t| normalize_song(t, liked)).collect();
+    }
+
+    // A partial or reordered response only needs the missing IDs hydrated.
+    // Walk the original IDs last to preserve duplicates and playlist order.
+    let mut needed: HashSet<_> = ids.iter().copied().collect();
+    let unique = needed.len() == ids.len();
+    let mut available = HashMap::with_capacity(needed.len());
+    for t in tracks {
+        if let Some(key) = id(t).filter(|k| needed.remove(k)) {
+            available.insert(key, normalize_song(t, liked));
+            if needed.is_empty() { break; }
+        }
+    }
+    if !needed.is_empty() {
+        let missing: Vec<_> = ids.iter().copied().filter(|k| needed.remove(k)).collect();
+        for song in fetch_missing(&missing) {
+            if let Some(key) = id(&song) {
+                available.insert(key, song);
+            }
+        }
+    }
+    // Most playlists have unique IDs, so move their values directly.
+    if unique {
+        return ids.iter().filter_map(|k| available.remove(k)).collect();
+    }
+    ids.iter().filter_map(|k| available.get(k).cloned()).collect()
 }
 
 fn normalize_song(raw: &Value, liked: &HashSet<i64>) -> Value {
@@ -1026,12 +1136,12 @@ fn parse_yrc(yrc: &str, trans: &str) -> Vec<Value> {
         while let Some(open) = rest.find('(') {
             let after = &rest[open + 1..];
             let Some(close) = after.find(')') else { break };
-            let parts: Vec<&str> = after[..close].split(',').collect();
+            let mut parts = after[..close].split(',').map(str::parse::<f64>);
             let text_start = &after[close + 1..];
             let next_open = text_start.find('(').unwrap_or(text_start.len());
             let wt = &text_start[..next_open];
-            if parts.len() >= 2 && !wt.is_empty() {
-                if let (Ok(ws), Ok(wd)) = (parts[0].parse::<f64>(), parts[1].parse::<f64>()) {
+            if !wt.is_empty() {
+                if let (Some(Ok(ws)), Some(Ok(wd))) = (parts.next(), parts.next()) {
                     let s = (ws / 1000.0 * 1000.0).round() / 1000.0;
                     let d = (wd / 1000.0).max(0.04);
                     let e = ((s + d) * 1000.0).round() / 1000.0;
@@ -1057,6 +1167,53 @@ fn parse_yrc(yrc: &str, trans: &str) -> Vec<Value> {
     }
     attach_translations(&mut lines, trans);
     lines
+}
+
+#[cfg(test)]
+#[test]
+fn lyrics_preserve_words_times_and_translations() {
+    let yrc = parse_yrc("[1234,1000](1234,500,0)Hello (1734,500,0)世界", "[00:01.23]你好");
+    assert_eq!(yrc[0]["text"], "Hello 世界");
+    assert_eq!(yrc[0]["words"][0], json!({"t": "Hello ", "s": 1.234, "e": 1.734}));
+    assert_eq!(yrc[0]["trans"], "你好");
+    let lrc = parse_lrc("[00:00.00]作词：某人\n[00:01.25][00:05.50]Test 音", "[00:05.50]测试");
+    assert_eq!(lrc.len(), 3);
+    assert_eq!(lrc[0]["isCredit"], true);
+    assert_eq!(lrc[1]["end"], 5.5);
+    assert_eq!(lrc[2]["trans"], "测试");
+}
+
+#[cfg(test)]
+#[test]
+fn playlist_partial_details_preserve_order_and_duplicates() {
+    let liked = HashSet::from([3]);
+    let pl = json!({
+        "trackIds": [{"id":1},{"id":2},{"id":3},{"id":2},{"id":4}],
+        "tracks": [{"id":3,"name":"三"},{"id":1,"name":"一"}]
+    });
+    let songs = playlist_songs(&pl, 4, &liked, |ids| {
+        assert_eq!(ids, &[2]);
+        vec![normalize_song(&json!({"id":2,"name":"二"}), &liked)]
+    });
+    assert_eq!(songs.iter().map(|s| s["id"].as_i64().unwrap()).collect::<Vec<_>>(), [1,2,3,2]);
+    assert_eq!(songs[1], songs[3]);
+    assert_eq!(songs[2]["liked"], true);
+    let complete = json!({"trackIds":[{"id":3}],"tracks":[{"id":3},{"id":4}]});
+    assert_eq!(playlist_songs(&complete, 1, &liked, |_| unreachable!()).len(), 1);
+    assert_eq!(playlist_songs(&json!({"tracks":[{"id":3}]}), 1, &liked, |_| unreachable!())[0]["id"], 3);
+}
+
+#[cfg(test)]
+#[test]
+fn timed_cache_discards_expired_entries_then_bounds_size() {
+    let mut map = HashMap::new();
+    insert_timed(&mut map, 1, 1, Duration::ZERO, 2);
+    insert_timed(&mut map, 2, 2, Duration::from_secs(60), 2);
+    insert_timed(&mut map, 3, 3, Duration::from_secs(120), 2);
+    assert!(!map.contains_key(&1));
+    insert_timed(&mut map, 4, 4, Duration::from_secs(120), 2);
+    assert_eq!(map.len(), 2);
+    assert!(!map.contains_key(&2));
 }
 
 fn parse_lrc(lrc: &str, trans: &str) -> Vec<Value> {
