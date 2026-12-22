@@ -1,0 +1,8 @@
+[build]
+target-dir = "C:/Users/b1986/.cargo/target-cache-tauri"
+
+[target.x86_64-pc-windows-gnu]
+linker = "C:/Users/b1986/.rustup/toolchains/stable-x86_64-pc-windows-gnu/lib/rustlib/x86_64-pc-windows-gnu/bin/rust-lld.exe"
+rustflags = [
+    "-C", "link-self-contained=yes",
+]

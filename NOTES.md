@@ -4,11 +4,21 @@
 
 ## 当前状态
 - 项目根目录（全部文件已归拢）：`E:\WYCloudMusic_AppleStyle`
-- 最新独立可执行文件：`E:\WYCloudMusic_AppleStyle\AppleNeteaseMusic.exe`（`35.36 MB`，无边框 Edge WebView2 桌面壳，已启动运行）
-- 登录态与配置（便携化）：`E:\WYCloudMusic_AppleStyle\data\`（`session.json` / `client_config.json` / `webview2\`）
+- **Tauri v2 主程序（推荐）**：`E:\WYCloudMusic_AppleStyle\AppleNeteaseMusicTauri.exe`（**`6.19 MB`** + `WebView2Loader.dll` **`0.15 MB`** = **`6.34 MB`**，Rust 后端 + 系统 WebView2，**100% 原样复用 [ui/](file:///E:/WYCloudMusic_AppleStyle/ui/) 全部 HTML/CSS/JS 与 9 套歌词样式**）
+- **Python v1 备份程序（原样保留）**：`E:\WYCloudMusic_AppleStyle\AppleNeteaseMusic.exe`（`35.36 MB`，无边框 Edge WebView2 桌面壳）
+- 登录态与配置（便携化、双向兼容）：`E:\WYCloudMusic_AppleStyle\data\`（`session.json` / `session.dpapi` / `client_config.json` / `webview2\`）
 - 默认本地缓存目录（可在设置内自定义迁移）：`E:\WYCloudMusic_AppleStyle\cache\`（`audio\` / `images\` / `meta\`）
 - 皮肤热更新文件：`E:\WYCloudMusic_AppleStyle\custom.css`（改完保存按 `Ctrl+R` 生效）
 - 早期原型归档：`E:\WYCloudMusic_AppleStyle\archive\apple-netease-player\`
+
+## Tauri v2 实测对比（2026-12-22，同一台机器）
+- **程序体积**：`35.36 MB`（PyInstaller+Python）→ **`6.34 MB`**（`AppleNeteaseMusicTauri.exe 6.19 MB` + `WebView2Loader.dll 0.15 MB`，降 **82.1%**）
+- **冷启 HTTP 服务就绪时间**：**`287 ms`**
+- **后台宿主进程**：WS **`73.9 MB`** / Private **`39.5 MB`** / 空闲 CPU **`0.00%`**
+- **全进程树（宿主 + 7 个 WebView2 进程）**：空闲总 CPU **`0.05%`**，总 WS **`590.1 MB`**（PM `449.6 MB`，WS 含 Chromium 共享 DLL 重复计数；如预期 WebView2 渲染内存天花板变化有限）
+- **界面还原度**：100% 原样复用 `ui/`（未修改任何前端文件），`PrintWindow` `1280×770` 实拍像素级一致
+- **接口与安全核验**：`/api/account`（`聊天终结者234`、`VIP 110`、`429` 红心）、`/api/home`（20 日推 / 12 歌单）、`/api/user/playlists`、`/api/song/lyrics`（81 行）、`/api/song/url`（`cached: true, br: 320000`）、`/api/proxy/audio`（`Range: 0-1023` → **`206 Partial Content`**，`X-Cache: HIT`）、`/api/proxy/image`（`X-Cache: DISK`）、`/api/skin/custom.css`（`no-store`）、`/api/win/*` 无令牌返回 **`403 Forbidden`**
+- **已清理**：按要求回退并移除了视觉效果不如原版的 `egui` 纯原生重写目录 `native/` 与 `AppleNeteaseMusicNative.exe`
 
 ## 实测性能对比（同一台机器实时采样）
 - **总 CPU（单核占比，稳态空闲）**：`80.7%` → `5.7%` → `1.04%` → `22.4%`（上轮炫彩样式回归）→ `29.06%`（双层 `mix-blend-mode`）→ **`0.62%`**（`gpu-process` **`0.00%`**，较上轮 `22.4%` 降 **36.1×**，较最初 `80.7%` 累计降 **130×**！）

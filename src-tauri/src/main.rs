@@ -1,0 +1,280 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod cache;
+mod crypto;
+mod http_server;
+mod netease;
+mod win32;
+
+use cache::{app_data_dir, app_root, CacheManager};
+use crossbeam_channel::unbounded;
+use http_server::{spawn_server, ServerCtx, WinCommand};
+use netease::NeteaseClient;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use tauri::{PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use win32::{
+    acquire_single_instance, apply_win11_dwm, shutdown_tray, spawn_tray_and_hotkeys,
+    start_native_drag, update_tray_state, TrayEvent, APP_TITLE,
+};
+
+fn build_bridge_script(token: &str) -> String {
+    format!(
+        r#"(function() {{
+  const __TOK = "{tok}";
+  const callWin = (cmd, payload) => fetch("/api/win/" + cmd, {{
+    method: "POST",
+    headers: {{ "Content-Type": "application/json", "X-App-Token": __TOK }},
+    body: JSON.stringify(payload || {{}}),
+  }}).then(r => r.json()).catch(() => ({{}}));
+  window.pywebview = {{
+    api: {{
+      start_drag: () => {{ callWin("start_drag"); }},
+      minimize: () => {{ callWin("minimize"); }},
+      toggle_maximize: () => callWin("toggle_maximize").then(r => !!r.value),
+      toggle_ontop: () => callWin("toggle_ontop").then(r => !!r.value),
+      close: () => {{ callWin("close"); }},
+      force_exit: () => {{ callWin("force_exit"); }},
+      pick_cache_dir: (initial) => callWin("pick_cache_dir", {{ initial: initial || "" }}).then(r => r.value || ""),
+      open_folder: (kind) => callWin("open_folder", {{ kind: kind || "cache" }}).then(r => r.value || ""),
+      open_custom_css: () => callWin("open_custom_css").then(r => r.value || ""),
+      update_tray_state: (text, playing) => {{ callWin("update_tray_state", {{ text: text || "", playing: !!playing }}); }},
+    }},
+  }};
+}})();"#,
+        tok = token
+    )
+}
+
+fn save_window_geom(win: &tauri::WebviewWindow, cache: &CacheManager) {
+    let is_max = win.is_maximized().unwrap_or(false);
+    if !is_max {
+        let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
+        if let (Ok(sz), Ok(pos)) = (win.inner_size(), win.outer_position()) {
+            let lw = (sz.width as f64 / scale).round() as i32;
+            let lh = (sz.height as f64 / scale).round() as i32;
+            if lw >= 920 && lh >= 620 {
+                let _ = cache.update_config_patch(&serde_json::json!({
+                    "window": {
+                        "width": lw,
+                        "height": lh,
+                        "x": pos.x,
+                        "y": pos.y,
+                        "maximized": false,
+                    }
+                }));
+            }
+        }
+    } else {
+        let _ = cache.update_config_patch(&serde_json::json!({
+            "window": { "maximized": true }
+        }));
+    }
+}
+
+fn main() {
+    let _mutex = match acquire_single_instance() {
+        Some(h) => h,
+        None => return,
+    };
+
+    let cache = CacheManager::new();
+    let client = NeteaseClient::new(cache.clone());
+    let token = format!("{:016x}{:016x}", rand::random::<u64>(), rand::random::<u64>());
+    let (win_tx, win_rx) = unbounded::<WinCommand>();
+    let (tray_tx, tray_rx) = unbounded::<TrayEvent>();
+
+    let srv_ctx = ServerCtx::new(cache.clone(), client, token.clone(), win_tx);
+    let port = spawn_server(srv_ctx, 18765);
+    let app_url: tauri::Url = format!("http://127.0.0.1:{}/?desktop=1", port)
+        .parse()
+        .expect("valid localhost url");
+
+    let cfg = cache.config();
+    let init_w = (cfg.window.width as f64).clamp(920.0, 3840.0);
+    let init_h = (cfg.window.height as f64).clamp(620.0, 2160.0);
+    let init_x = cfg.window.x;
+    let init_y = cfg.window.y;
+    let was_max = cfg.window.maximized;
+
+    let force_quit = Arc::new(AtomicBool::new(false));
+    let fq_close = force_quit.clone();
+    let cache_setup = cache.clone();
+    let cache_close = cache.clone();
+    let bridge_js = build_bridge_script(&token);
+    let storage_dir = app_data_dir().join("webview2");
+    let _ = std::fs::create_dir_all(&storage_dir);
+
+    let icon_path = app_root().join("icon.ico");
+    let icon_opt = if icon_path.is_file() { Some(icon_path) } else { None };
+    spawn_tray_and_hotkeys(tray_tx, icon_opt, cache.cache_dir().to_string_lossy().to_string());
+
+    let app = tauri::Builder::default()
+        .setup(move |app| {
+            let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(app_url))
+                .title(APP_TITLE)
+                .inner_size(init_w, init_h)
+                .min_inner_size(920.0, 620.0)
+                .decorations(false)
+                .resizable(true)
+                .transparent(false)
+                .visible(true)
+                .data_directory(storage_dir)
+                .initialization_script(&bridge_js);
+
+            let win = builder.build()?;
+            if let (Some(x), Some(y)) = (init_x, init_y) {
+                if x > -1600 && x < 7680 && y > -1600 && y < 4320 {
+                    let _ = win.set_position(PhysicalPosition::new(x, y));
+                } else {
+                    let _ = win.center();
+                }
+            } else {
+                let _ = win.center();
+            }
+            if was_max {
+                let _ = win.maximize();
+            }
+            if let Ok(hwnd) = win.hwnd() {
+                apply_win11_dwm(hwnd.0 as isize, true);
+            }
+
+            // Close interception (tray hide vs exit)
+            let win_ev = win.clone();
+            let cache_ev = cache_close.clone();
+            let fq_ev = fq_close.clone();
+            win.on_window_event(move |event| {
+                if let WindowEvent::CloseRequested { api, .. } = event {
+                    if fq_ev.load(Ordering::SeqCst) {
+                        save_window_geom(&win_ev, &cache_ev);
+                        shutdown_tray();
+                        return;
+                    }
+                    if cache_ev.config().close_behavior == "tray" {
+                        api.prevent_close();
+                        save_window_geom(&win_ev, &cache_ev);
+                        let _ = win_ev.hide();
+                        let _ = win_ev.eval("window.__onAppVisibility?.(false)");
+                    } else {
+                        save_window_geom(&win_ev, &cache_ev);
+                        shutdown_tray();
+                    }
+                }
+            });
+
+            // Background dispatcher for /api/win/* commands
+            let win_cmd = win.clone();
+            let cache_cmd = cache_setup.clone();
+            let fq_cmd = force_quit.clone();
+            let on_top_flag = Arc::new(AtomicBool::new(false));
+            let handle_cmd = app.handle().clone();
+            std::thread::Builder::new()
+                .name("win-cmd".into())
+                .spawn(move || {
+                    while let Ok(cmd) = win_rx.recv() {
+                        match cmd {
+                            WinCommand::StartDrag => {
+                                let w = win_cmd.clone();
+                                let w_inner = w.clone();
+                                let _ = w.run_on_main_thread(move || {
+                                    if let Ok(hwnd) = w_inner.hwnd() {
+                                        start_native_drag(hwnd.0 as isize);
+                                    }
+                                });
+                            }
+                            WinCommand::Minimize => {
+                                let _ = win_cmd.minimize();
+                            }
+                            WinCommand::ToggleMaximize(reply) => {
+                                let is_max = win_cmd.is_maximized().unwrap_or(false);
+                                if is_max {
+                                    let _ = win_cmd.unmaximize();
+                                } else {
+                                    let _ = win_cmd.maximize();
+                                }
+                                let _ = reply.send(!is_max);
+                            }
+                            WinCommand::ToggleOnTop(reply) => {
+                                let next = !on_top_flag.load(Ordering::SeqCst);
+                                on_top_flag.store(next, Ordering::SeqCst);
+                                let _ = win_cmd.set_always_on_top(next);
+                                let _ = reply.send(next);
+                            }
+                            WinCommand::Close => {
+                                if cache_cmd.config().close_behavior == "tray" && !fq_cmd.load(Ordering::SeqCst) {
+                                    save_window_geom(&win_cmd, &cache_cmd);
+                                    let _ = win_cmd.hide();
+                                    let _ = win_cmd.eval("window.__onAppVisibility?.(false)");
+                                } else {
+                                    fq_cmd.store(true, Ordering::SeqCst);
+                                    save_window_geom(&win_cmd, &cache_cmd);
+                                    shutdown_tray();
+                                    handle_cmd.exit(0);
+                                }
+                            }
+                            WinCommand::ForceExit => {
+                                fq_cmd.store(true, Ordering::SeqCst);
+                                save_window_geom(&win_cmd, &cache_cmd);
+                                shutdown_tray();
+                                handle_cmd.exit(0);
+                            }
+                            WinCommand::PickCacheDir { initial, reply } => {
+                                let mut dlg = rfd::FileDialog::new().set_title("选择本地缓存保存目录（音频 / 封面 / 歌词）");
+                                if !initial.is_empty() && std::path::Path::new(&initial).is_dir() {
+                                    dlg = dlg.set_directory(&initial);
+                                }
+                                let picked = dlg.pick_folder().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                                let _ = reply.send(picked);
+                            }
+                            WinCommand::UpdateTray { text, playing } => {
+                                let dir = cache_cmd.cache_dir().to_string_lossy().to_string();
+                                update_tray_state(&text, playing, &dir);
+                            }
+                        }
+                    }
+                })
+                .ok();
+
+            // Background dispatcher for Win32 Tray & Global Hotkey events
+            let win_tr = win.clone();
+            let cache_tr = cache_setup.clone();
+            let fq_tr = force_quit.clone();
+            let handle_tr = app.handle().clone();
+            std::thread::Builder::new()
+                .name("tray-events".into())
+                .spawn(move || {
+                    while let Ok(ev) = tray_rx.recv() {
+                        match ev {
+                            TrayEvent::Show => {
+                                let _ = win_tr.show();
+                                let _ = win_tr.unminimize();
+                                let _ = win_tr.set_focus();
+                                let _ = win_tr.eval("window.__onAppVisibility?.(true)");
+                            }
+                            TrayEvent::TogglePlay => {
+                                let _ = win_tr.eval("window.__trayCmd?.('togglePlay')");
+                            }
+                            TrayEvent::Prev => {
+                                let _ = win_tr.eval("window.__trayCmd?.('prev')");
+                            }
+                            TrayEvent::Next => {
+                                let _ = win_tr.eval("window.__trayCmd?.('next')");
+                            }
+                            TrayEvent::Exit => {
+                                fq_tr.store(true, Ordering::SeqCst);
+                                save_window_geom(&win_tr, &cache_tr);
+                                shutdown_tray();
+                                handle_tr.exit(0);
+                            }
+                        }
+                    }
+                })
+                .ok();
+
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("error building tauri app");
+
+    app.run(|_, _| {});
+}
