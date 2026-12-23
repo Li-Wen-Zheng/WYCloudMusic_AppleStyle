@@ -22,3 +22,6 @@ native/target/
 *.pdb
 
 # Local editable skin backup if needed (keep custom.css tracked!)
+
+# Promo video assets & renders
+promo-video/

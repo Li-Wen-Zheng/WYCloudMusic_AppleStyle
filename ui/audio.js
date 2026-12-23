@@ -14,14 +14,13 @@ class PlayerAudioEngine {
     this.playbackRate = 1.0;
     this.lastChordIndex = -1;
 
-    // Local audio support
-    this.audioEl = new Audio();
-    this.audioEl.preload = "auto";
-    this.audioEl.crossOrigin = "anonymous";
-    this.mediaSource = null;
+    this.native = new NativeOutput();
+    this.decks = [this.deck(),this.deck()];
+    this.active = this.decks[0];
     this.usingLocalFile = false;
-    this.onLocalEnded = null;
-    this.onLocalError = null;
+    this.options = {eq:[0,0,0,0,0],smooth:true};
+    this.eqBypassed = false;
+    this.suspendTimer = 0;
     this.vizLevels = new Float32Array(64);
     this.vizShape = new Float32Array(0);
     this.vizShapeCount = 0;
@@ -31,14 +30,26 @@ class PlayerAudioEngine {
       this.powLut[i] = v < 0.12 ? 0.12 : (v > 0.98 ? 0.98 : v);
     }
 
-    this.audioEl.addEventListener("ended", () => {
-      if (this.usingLocalFile && this.onLocalEnded) this.onLocalEnded();
-    });
-    this.audioEl.addEventListener("error", () => {
-      if (this.usingLocalFile && this.audioEl.getAttribute("src") && this.onLocalError) {
-        this.onLocalError();
-      }
-    });
+  }
+
+  get audioEl() { return this.native.id ? this.native.media : this.active.media; }
+  get spare() { return this.decks.find(d => d !== this.active); }
+
+  deck() {
+    const media = new Audio();
+    media.preload = "auto";
+    media.crossOrigin = "anonymous";
+    const deck = {media};
+    for (const name of ["ended","error","playing","timeupdate","seeked","ratechange","pause","waiting","seeking"]) {
+      media.addEventListener(name, () => {
+        if (this.audioEl !== media || !this.usingLocalFile) return;
+        if (name === "ended") this.onLocalEnded?.();
+        else if (name === "error") {
+          if (media.getAttribute("src")) this.onLocalError?.();
+        } else this.onEvent?.(name);
+      });
+    }
+    return deck;
   }
 
   ensureContext() {
@@ -60,129 +71,244 @@ class PlayerAudioEngine {
       this.freqData = new Uint8Array(this.analyser.frequencyBinCount);
 
       this.filter.connect(this.master);
-      this.master.connect(this.analyser);
+      this.bus = this.ctx.createGain();
+      this.master.connect(this.bus);
+      this.bands = [60,250,1000,4000,12000].map(hz => {
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = "peaking";
+        filter.frequency.value = hz;
+        filter.Q.value = 1;
+        return filter;
+      });
+      for (let i = 0; i < this.bands.length - 1; i++) this.bands[i].connect(this.bands[i + 1]);
+      // Protect against peaks after loudness compensation, without adding
+      // compressor latency to the normal unprocessed path.
+      this.limiter = this.ctx.createDynamicsCompressor();
+      this.limiter.threshold.value = -2;
+      this.limiter.knee.value = 2;
+      this.limiter.ratio.value = 18;
+      this.limiter.attack.value = 0.002;
+      this.limiter.release.value = 0.2;
+      this.limiter.connect(this.analyser);
+      this.limited = false;
+      this.eqBypassed = true;
+      this.bus.connect(this.analyser);
       this.analyser.connect(this.ctx.destination);
+      for (const d of this.decks) {
+        d.mix = this.ctx.createGain();
+        d.level = this.ctx.createGain();
+        d.meter = this.ctx.createAnalyser();
+        d.meter.fftSize = 2048;
+        d.samples = new Float32Array(d.meter.fftSize);
+        d.input = this.ctx.createMediaElementSource(d.media);
+        d.input.connect(d.meter).connect(d.level).connect(d.mix).connect(this.bus);
+      }
+      this.configure(this.options);
     }
-    if (this.ctx.state === "suspended") {
-      this.ctx.resume().catch(() => {});
-    }
+    clearTimeout(this.suspendTimer);
+    this.suspendTimer = 0;
+    if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
     return true;
   }
 
-  setVolume(val) {
-    this.volume = Math.max(0, Math.min(1, val));
-    this.audioEl.volume = this.volume;
-    if (this.master && this.ctx && this.playing && this.enabled && !this.usingLocalFile) {
-      this.master.gain.setTargetAtTime(this.volume * 0.16, this.ctx.currentTime, 0.12);
+  suspendContext(delayMs = 260) {
+    clearTimeout(this.suspendTimer);
+    if (!this.ctx) return;
+    if (delayMs <= 0) {
+      if (this.ctx.state === "running") this.ctx.suspend().catch(() => {});
+      return;
     }
+    this.suspendTimer = setTimeout(() => {
+      this.suspendTimer = 0;
+      if ((!this.playing || this.native.id) && this.ctx?.state === "running") {
+        this.ctx.suspend().catch(() => {});
+      }
+    }, delayMs);
+  }
+
+  nativeOptions() {
+    return {...this.options,volume:this.volume,speed:this.playbackRate};
+  }
+
+  configure(options) {
+    this.options = options;
+    if (this.native.id) void this.native.send("settings",this.nativeOptions());
+    if (!this.ctx) return;
+    const flatEq = !options.eq || options.eq.every(v => !v);
+    const needLim = !!options.normalize;
+    if (this.limited !== needLim || this.eqBypassed !== flatEq) {
+      this.limited = needLim;
+      this.eqBypassed = flatEq;
+      const dest = this.limited ? this.limiter : this.analyser;
+      this.bus.disconnect();
+      this.bands.at(-1).disconnect();
+      if (flatEq) {
+        this.bus.connect(dest);
+      } else {
+        this.bus.connect(this.bands[0]);
+        this.bands.at(-1).connect(dest);
+      }
+    }
+    if (!flatEq) {
+      this.bands.forEach((b,i) => b.gain.setTargetAtTime(options.eq[i],this.ctx.currentTime,0.025));
+      // Leave headroom for positive EQ boosts.
+      this.bus.gain.setTargetAtTime(10 ** (-Math.max(0,...options.eq)/20),this.ctx.currentTime,0.025);
+    } else {
+      this.bus.gain.setTargetAtTime(1,this.ctx.currentTime,0.025);
+    }
+    for (const d of this.decks) if (!options.normalize) d.level.gain.setTargetAtTime(1,this.ctx.currentTime,0.2);
+  }
+
+  // Slow RMS matching for streams. Ignore silence and avoid boosting quiet gaps.
+  measure() {
+    const d = this.active;
+    if (!this.options.normalize || !d.meter || this.native.id || d.media.paused) return;
+    d.meter.getFloatTimeDomainData(d.samples);
+    let power = 0;
+    for (const sample of d.samples) power += sample * sample;
+    power /= d.samples.length;
+    if (power < 0.0004) return;
+    d.power = d.power ? 0.95*d.power + 0.05*power : power;
+    const target = Math.min(2,Math.max(0.25,0.126/Math.sqrt(d.power)));
+    d.level.gain.setTargetAtTime(target,this.ctx.currentTime,1.5);
+  }
+
+  setVolume(val) {
+    this.volume = Math.max(0,Math.min(1,val));
+    for (const d of this.decks) d.media.volume = this.volume;
+    if (this.native.id) this.configure(this.options);
+    if (this.master && this.playing && !this.usingLocalFile)
+      this.master.gain.setTargetAtTime(this.volume * 0.16,this.ctx.currentTime,0.12);
   }
 
   setPlaybackRate(rate) {
+    if (this.playbackRate === rate) return;
     this.playbackRate = rate;
-    this.audioEl.playbackRate = rate;
-  }
-
-  setEnabled(enabled) {
-    this.enabled = enabled;
-    if (this.usingLocalFile) {
-      this.audioEl.muted = !enabled;
-      return;
-    }
-    if (!this.ctx || !this.master) return;
-    if (!enabled) {
-      this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.18);
-    } else if (this.playing) {
-      this.master.gain.setTargetAtTime(this.volume * 0.16, this.ctx.currentTime, 0.25);
+    for (const d of this.decks) d.media.playbackRate = rate;
+    if (this.native.id) {
+      this.native.media.playbackRate = rate;
+      this.configure(this.options);
     }
   }
 
-  useLocalAudio(url, startTime = 0) {
+  ramp(d,value,seconds) {
+    if (!d.mix) return;
+    const gain = d.mix.gain, now = this.ctx.currentTime;
+    const initial = gain.value;
+    gain.cancelScheduledValues(now);
+    gain.setValueAtTime(initial,now);
+    if (seconds) gain.linearRampToValueAtTime(value,now+seconds);
+    else gain.setValueAtTime(value,now);
+  }
+
+  release(d) {
+    clearTimeout(d.pauseTimer);
+    d.media.pause();
+    if (d.media.hasAttribute("src")) {
+      d.media.removeAttribute("src");
+      d.media.load();
+    }
+    d.power = 0;
+    if (d.level) {
+      d.level.gain.cancelScheduledValues(this.ctx.currentTime);
+      d.level.gain.value = 1;
+    }
+  }
+
+  load(d,url,time = 0) {
+    this.release(d);
+    d.media.src = url;
+    d.media.volume = this.volume;
+    d.media.playbackRate = this.playbackRate;
+    if (time > 0) d.media.currentTime = time;
+  }
+
+  useLocalAudio(url,time = 0) {
+    if (this.native.id) this.native.clear();
     this.usingLocalFile = true;
-    if (this._pendingSeekHandler) {
-      this.audioEl.removeEventListener("loadedmetadata", this._pendingSeekHandler);
-      this._pendingSeekHandler = null;
-    }
-    this.audioEl.src = url;
-    this.audioEl.volume = this.volume;
-    this.audioEl.muted = !this.enabled;
-    this.audioEl.playbackRate = this.playbackRate;
-    if (startTime > 0) {
-      const seekTarget = startTime;
-      const onMeta = () => {
-        this._pendingSeekHandler = null;
-        if (this.usingLocalFile && isFinite(this.audioEl.duration)) {
-          this.audioEl.currentTime = Math.max(0, Math.min(this.audioEl.duration - 0.1, seekTarget));
-        }
-      };
-      this._pendingSeekHandler = onMeta;
-      this.audioEl.addEventListener("loadedmetadata", onMeta, { once: true });
-    }
+    this.ensureContext();
+    this.load(this.active,url,time);
+    this.ramp(this.active,0,0);
+    this.master?.gain.setTargetAtTime(0,this.ctx.currentTime,0.04);
+  }
 
-    if (this.ensureContext() && !this.mediaSource) {
-      try {
-        this.mediaSource = this.ctx.createMediaElementSource(this.audioEl);
-        this.mediaSource.connect(this.analyser);
-      } catch {
-        // Fallback silently if already connected
-      }
-    }
-    if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
-    }
-    if (this.playing) {
-      this.audioEl.play().catch(() => {});
-    }
+  promote(fade) {
+    this.ensureContext();
+    const old = this.active;
+    this.active = this.spare;
+    this.usingLocalFile = true;
+    this.ramp(old,0,fade);
+    this.busyUntil = performance.now() + fade*1000 + 50;
+    if (fade) old.pauseTimer = setTimeout(() => this.release(old),fade*1000+30);
+    else this.release(old);
+    this.ramp(this.active,0,0);
+    this.entryFade = fade;
   }
 
   clearLocalAudio() {
     this.usingLocalFile = false;
-    this.audioEl.pause();
-    this.audioEl.removeAttribute("src");
+    this.playing = false;
+    this.busyUntil = 0;
+    this.entryFade = null;
+    if (this.native.id) this.native.clear();
+    for (const d of this.decks) this.release(d);
     this.lastChordIndex = -1;
-    if (this.ctx && this.master) {
-      this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.1);
-    }
+    this.master?.gain.setTargetAtTime(0,this.ctx.currentTime,0.04);
+    this.suspendContext(160);
   }
 
   useDemoSynth() {
-    this.usingLocalFile = false;
-    this.audioEl.pause();
-    this.lastChordIndex = -1;
-    if (this.playing && this.enabled && this.ensureContext()) {
-      this.master.gain.setTargetAtTime(this.volume * 0.16, this.ctx.currentTime, 0.25);
-    }
+    this.clearLocalAudio();
   }
 
-  seekLocal(timeSec) {
-    if (this.usingLocalFile && isFinite(this.audioEl.duration)) {
-      this.audioEl.currentTime = Math.max(0, Math.min(this.audioEl.duration, timeSec));
-    }
+  seekLocal(time) {
+    if (!this.usingLocalFile) return;
+    if (this.native.id) return this.native.seek(time);
+    if (!this.spare.media.paused) this.release(this.spare);
+    if (this.playing) this.ramp(this.active,1,0.03);
+    this.audioEl.currentTime = Math.max(0,time);
   }
 
   getLocalTime() {
+    if (this.native.id) return this.native.position();
     return this.usingLocalFile ? this.audioEl.currentTime || 0 : null;
   }
 
   start() {
     this.playing = true;
+    if (this.native.id) {
+      this.suspendContext(0);
+      return this.native.play(true);
+    }
+    if (!this.ensureContext() && !this.usingLocalFile) return;
     if (this.usingLocalFile) {
-      this.audioEl.play().catch(() => {});
+      const d = this.active;
+      clearTimeout(d.pauseTimer);
+      this.ramp(d,1,this.entryFade ?? (this.options.smooth ? 0.12 : 0));
+      this.entryFade = null;
+      d.media.play().catch(e => {
+        if (this.audioEl === d.media && e.name === "NotAllowedError") this.onBlocked?.();
+      });
       return;
     }
-    if (!this.enabled) return;
-    if (!this.ensureContext()) return;
     this.lastChordIndex = -1;
-    this.master.gain.setTargetAtTime(this.volume * 0.16, this.ctx.currentTime, 0.35);
+    this.master.gain.setTargetAtTime(this.volume*0.16,this.ctx.currentTime,0.15);
   }
 
   stop() {
     this.playing = false;
-    if (this.usingLocalFile) {
-      this.audioEl.pause();
+    if (this.native.id) return this.native.play(false);
+    const d = this.active;
+    if (!this.spare.media.paused) this.release(this.spare);
+    clearTimeout(d.pauseTimer);
+    if (this.usingLocalFile && !d.media.paused && this.options.smooth && d.mix) {
+      this.ramp(d,0,0.12);
+      d.pauseTimer = setTimeout(() => { d.media.pause(); this.suspendContext(120); },125);
+    } else {
+      d.media.pause();
+      this.suspendContext(180);
     }
-    if (this.ctx && this.master) {
-      this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
-    }
+    this.master?.gain.setTargetAtTime(0,this.ctx.currentTime,0.04);
   }
 
   update(currentTime, chords) {

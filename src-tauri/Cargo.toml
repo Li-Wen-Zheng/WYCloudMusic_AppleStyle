@@ -1,6 +1,6 @@
 [package]
 name = "apple-netease-tauri"
-version = "2.0.1"
+version = "2.1.0"
 edition = "2021"
 description = "Apple Liquid Glass NetEase Cloud Music desktop client (Tauri v2 + Rust backend + system WebView2)"
 
@@ -12,6 +12,9 @@ path = "src/main.rs"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+cpal = "0.15.3"
+symphonia = { version = "0.5.5", default-features = false, features = ["mp3", "flac", "aac", "isomp4", "wav", "pcm"] }
 tauri = { version = "2", default-features = false, features = ["wry"] }
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "native-tls"] }
 serde = { version = "1", features = ["derive"] }
@@ -31,6 +34,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 rfd = "0.15"
 parking_lot = "0.12"
 crossbeam-channel = "0.5"
+flate2 = "1.1"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",

@@ -1,0 +1,27 @@
+[data-settings-pane="sound"] select {
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 9px;
+  color: var(--text-primary);
+  background: var(--ui-card-bg);
+  border: 1px solid var(--ui-card-border);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+[data-settings-pane="sound"] option { background: #252528; color: #fff; }
+[data-settings-pane="sound"] :focus-visible { outline: 2px solid var(--ui-accent); outline-offset: 3px; }
+[data-settings-pane="sound"] :disabled { cursor: default; opacity: .62; }
+#eqBands { display: grid; gap: 12px; margin: 4px 0; }
+#eqBands label {
+  display: grid;
+  grid-template-columns: 48px minmax(0,1fr) 52px;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+}
+#eqBands output { text-align: right; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+#outputStatus { max-width: 64%; }
+#fade { margin: 6px 0; }

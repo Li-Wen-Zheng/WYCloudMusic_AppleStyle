@@ -5,27 +5,35 @@ use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
+use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+#[path = "offline.rs"]
+mod offline;
 
 const DEFAULT_CUSTOM_CSS: &str = "/* 自定义皮肤覆写文件 (custom.css)\n * 在这里写任何 CSS，点击设置中的「重新加载」或按 Ctrl+R 即可实时刷新界面！\n * 示例：\n * :root { --accent-red: #ff2d55; }\n */\n";
 
 pub fn app_root() -> PathBuf {
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(dir) = exe.parent() {
-            return dir.to_path_buf();
+    static ROOT: OnceLock<PathBuf> = OnceLock::new();
+    ROOT.get_or_init(|| {
+        if let Ok(exe) = std::env::current_exe() {
+            if let Some(dir) = exe.parent() {
+                return dir.to_path_buf();
+            }
         }
-    }
-    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+        std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+    })
+    .clone()
 }
 
 pub fn is_writable_dir(path: &Path) -> bool {
     if fs::create_dir_all(path).is_err() {
         return false;
     }
-    let probe = path.join(".write_probe");
+    let probe = path.join(format!(".write_probe.{}", rand::random::<u32>()));
     if fs::write(&probe, b"ok").is_ok() {
         let _ = fs::remove_file(&probe);
         true
@@ -35,41 +43,53 @@ pub fn is_writable_dir(path: &Path) -> bool {
 }
 
 pub fn app_data_dir() -> PathBuf {
-    let portable = app_root().join("data");
-    if is_writable_dir(&portable) {
-        return portable;
-    }
-    let base = std::env::var("APPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(|_| PathBuf::from("."))
-        .join("AppleNeteaseMusic");
-    let _ = fs::create_dir_all(&base);
-    base
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let portable = app_root().join("data");
+        if is_writable_dir(&portable) {
+            return portable;
+        }
+        let base = std::env::var("APPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join("AppleNeteaseMusic");
+        let _ = fs::create_dir_all(&base);
+        base
+    })
+    .clone()
 }
 
 pub fn default_cache_dir() -> PathBuf {
-    let portable = app_root().join("cache");
-    if is_writable_dir(&portable) {
-        return portable;
-    }
-    let fb = app_data_dir().join("cache");
-    let _ = fs::create_dir_all(&fb);
-    fb
+    static DIR: OnceLock<PathBuf> = OnceLock::new();
+    DIR.get_or_init(|| {
+        let portable = app_root().join("cache");
+        if is_writable_dir(&portable) {
+            return portable;
+        }
+        let fb = app_data_dir().join("cache");
+        let _ = fs::create_dir_all(&fb);
+        fb
+    })
+    .clone()
 }
 
 pub fn custom_css_path() -> PathBuf {
-    let root_css = app_root().join("custom.css");
-    if !root_css.exists() {
-        let _ = fs::write(&root_css, DEFAULT_CUSTOM_CSS);
-    }
-    if root_css.exists() {
-        return root_css;
-    }
-    let data_css = app_data_dir().join("custom.css");
-    if !data_css.exists() {
-        let _ = fs::write(&data_css, DEFAULT_CUSTOM_CSS);
-    }
-    data_css
+    static PATH: OnceLock<PathBuf> = OnceLock::new();
+    PATH.get_or_init(|| {
+        let root_css = app_root().join("custom.css");
+        if !root_css.exists() {
+            let _ = fs::write(&root_css, DEFAULT_CUSTOM_CSS);
+        }
+        if root_css.exists() {
+            return root_css;
+        }
+        let data_css = app_data_dir().join("custom.css");
+        if !data_css.exists() {
+            let _ = fs::write(&data_css, DEFAULT_CUSTOM_CSS);
+        }
+        data_css
+    })
+    .clone()
 }
 
 pub fn unix_now() -> f64 {
@@ -194,6 +214,8 @@ struct Inner {
     revision: u64,
     usage_upper_bound: Option<(Instant, u64)>,
     eviction_running: bool,
+    audio_hints: HashMap<(i64, String), PathBuf>,
+    stream_info_cache: HashMap<(String, u64, u64), Value>,
 }
 
 #[derive(Clone)]
@@ -215,6 +237,8 @@ impl CacheManager {
                 revision: 0,
                 usage_upper_bound: None,
                 eviction_running: false,
+                audio_hints: HashMap::new(),
+                stream_info_cache: HashMap::new(),
             })),
         }
     }
@@ -255,6 +279,8 @@ impl CacheManager {
                 revision: 0,
                 usage_upper_bound: None,
                 eviction_running: false,
+                audio_hints: HashMap::new(),
+                stream_info_cache: HashMap::new(),
             })),
         }
     }
@@ -439,6 +465,8 @@ impl CacheManager {
         g.cache_dir = target;
         g.config.cache_dir = store_raw;
         g.stats_cache = None;
+        g.audio_hints.clear();
+        g.stream_info_cache.clear();
     }
 
     fn invalidate_stats(&self) {
@@ -519,6 +547,11 @@ impl CacheManager {
                     }
                 }
             }
+        }
+        if category == "all" || category == "audio" {
+            let mut g = self.inner.write();
+            g.audio_hints.clear();
+            g.stream_info_cache.clear();
         }
         self.invalidate_stats();
         json!({
@@ -643,15 +676,31 @@ impl CacheManager {
     }
 
     pub fn find_audio(&self, song_id: i64, level: &str) -> Option<PathBuf> {
-        if song_id <= 0 || !self.inner.read().config.cache_audio {
+        if song_id <= 0 {
             return None;
         }
         let safe_lvl: String = level.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        if let Some(hint) = self.inner.read().audio_hints.get(&(song_id, safe_lvl.clone())).cloned() {
+            if fs::metadata(&hint).is_ok_and(|m| m.is_file() && m.len() > 16384) {
+                return Some(hint);
+            }
+            self.inner.write().audio_hints.remove(&(song_id, safe_lvl.clone()));
+        }
         let folder = self.cache_dir().join("audio");
-        for ext in [".flac", ".m4a", ".mp3", ".aac", ".ogg", ".wav"] {
+        let exts: &[&str] = if matches!(safe_lvl.as_str(), "lossless" | "hires") {
+            &[".flac", ".m4a", ".mp3", ".aac", ".ogg", ".wav"]
+        } else {
+            &[".mp3", ".m4a", ".flac", ".aac", ".ogg", ".wav"]
+        };
+        for ext in exts {
             let p = folder.join(format!("{}_{}{}", song_id, safe_lvl, ext));
             if let Ok(m) = fs::metadata(&p) {
                 if m.is_file() && m.len() > 16384 {
+                    let mut g = self.inner.write();
+                    if g.audio_hints.len() >= 1024 {
+                        g.audio_hints.clear();
+                    }
+                    g.audio_hints.insert((song_id, safe_lvl), p.clone());
                     return Some(p);
                 }
             }
@@ -670,6 +719,13 @@ impl CacheManager {
     pub fn finalize_audio_part(&self, part: &Path, target: &Path) {
         if let Ok(m) = fs::metadata(part) {
             if m.is_file() && m.len() > 16384 && fs::rename(part, target).is_ok() {
+                if let Some(stem) = target.file_stem().and_then(|s| s.to_str()) {
+                    if let Some((raw, lvl)) = stem.split_once('_') {
+                        if let Ok(id) = raw.parse::<i64>() {
+                            self.inner.write().audio_hints.insert((id, lvl.to_string()), target.to_path_buf());
+                        }
+                    }
+                }
                 self.record_write(m.len());
                 return;
             }

@@ -1,0 +1,1775 @@
+/* ============================================================================
+ * Liquid Glass Tactile Micro-Interaction & Interactive UI System
+ * - GPU-composited animations (transform & opacity only, 0Hz idle cost)
+ * - Full Dark / Light / Glass theme harmony
+ * - Strict ultra performance mode & prefers-reduced-motion guardrails
+ * ============================================================================ */
+
+:root {
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-elastic: cubic-bezier(0.22, 1.28, 0.36, 1);
+  --ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-press: cubic-bezier(0.2, 0.85, 0.25, 1);
+
+  --ripple-color: rgba(255, 255, 255, 0.26);
+  --shine-color: rgba(255, 255, 255, 0.16);
+  --nav-pill-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.055) 100%);
+  --nav-pill-border: rgba(255, 255, 255, 0.11);
+  --nav-pill-shadow: 0 8px 22px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --seg-pill-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.14) 100%);
+  --seg-pill-border: rgba(255, 255, 255, 0.26);
+  --seg-pill-shadow: 0 4px 14px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.42);
+  --gs-trigger-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.105) 0%, rgba(255, 255, 255, 0.05) 100%);
+  --gs-trigger-hover: linear-gradient(160deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.085) 100%);
+  --gs-menu-bg: linear-gradient(165deg, rgba(36, 36, 46, 0.9) 0%, rgba(20, 20, 28, 0.95) 100%);
+  --gs-menu-border: rgba(255, 255, 255, 0.18);
+  --gs-menu-shadow: 0 22px 52px rgba(0, 0, 0, 0.48), 0 4px 14px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --gs-opt-hover: rgba(255, 255, 255, 0.11);
+  --gs-opt-active: rgba(255, 59, 92, 0.2);
+  --gs-opt-active-fg: #ff7b90;
+  --tip-bg: rgba(18, 20, 30, 0.88);
+  --tip-border: rgba(255, 255, 255, 0.2);
+  --tip-fg: rgba(255, 255, 255, 0.96);
+  --dock-bloom: rgba(255, 255, 255, 0.14);
+}
+
+:root[data-theme="light"] {
+  --ripple-color: rgba(20, 28, 48, 0.14);
+  --shine-color: rgba(255, 255, 255, 0.55);
+  --nav-pill-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.94) 0%, rgba(244, 247, 255, 0.82) 100%);
+  --nav-pill-border: rgba(20, 28, 46, 0.1);
+  --nav-pill-shadow: 0 6px 18px rgba(24, 34, 58, 0.1), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --seg-pill-bg: linear-gradient(155deg, #ffffff 0%, rgba(246, 248, 255, 0.94) 100%);
+  --seg-pill-border: rgba(20, 28, 46, 0.08);
+  --seg-pill-shadow: 0 3px 10px rgba(24, 34, 58, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1);
+  --gs-trigger-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.84) 0%, rgba(244, 247, 254, 0.72) 100%);
+  --gs-trigger-hover: linear-gradient(160deg, #ffffff 0%, rgba(248, 250, 255, 0.92) 100%);
+  --gs-menu-bg: linear-gradient(165deg, rgba(255, 255, 255, 0.95) 0%, rgba(244, 247, 254, 0.93) 100%);
+  --gs-menu-border: rgba(20, 28, 46, 0.12);
+  --gs-menu-shadow: 0 18px 44px rgba(20, 30, 56, 0.18), 0 3px 10px rgba(20, 30, 56, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  --gs-opt-hover: rgba(20, 28, 46, 0.065);
+  --gs-opt-active: rgba(255, 59, 92, 0.11);
+  --gs-opt-active-fg: #e11d48;
+  --tip-bg: rgba(20, 24, 38, 0.9);
+  --tip-border: rgba(255, 255, 255, 0.16);
+  --tip-fg: #ffffff;
+  --dock-bloom: rgba(20, 28, 46, 0.09);
+}
+
+:root[data-theme="glass"] {
+  --ripple-color: rgba(255, 255, 255, 0.34);
+  --shine-color: rgba(255, 255, 255, 0.24);
+  --nav-pill-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.21) 0%, rgba(255, 255, 255, 0.085) 100%);
+  --nav-pill-border: rgba(255, 255, 255, 0.22);
+  --nav-pill-shadow: 0 8px 24px rgba(4, 10, 28, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.42);
+  --seg-pill-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.19) 100%);
+  --seg-pill-border: rgba(255, 255, 255, 0.5);
+  --seg-pill-shadow: 0 4px 16px rgba(4, 10, 28, 0.26), inset 0 1px 2px rgba(255, 255, 255, 0.62);
+  --gs-trigger-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.08) 100%);
+  --gs-trigger-hover: linear-gradient(155deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.13) 100%);
+  --gs-menu-bg: linear-gradient(160deg, rgba(28, 38, 62, 0.84) 0%, rgba(16, 22, 40, 0.9) 100%);
+  --gs-menu-border: rgba(255, 255, 255, 0.32);
+  --gs-menu-shadow: 0 24px 58px rgba(4, 10, 28, 0.46), inset 0 1.5px 0 rgba(255, 255, 255, 0.42);
+  --gs-opt-hover: rgba(255, 255, 255, 0.16);
+  --gs-opt-active: rgba(255, 102, 130, 0.24);
+  --gs-opt-active-fg: #ff98ab;
+  --tip-bg: rgba(16, 24, 44, 0.84);
+  --tip-border: rgba(255, 255, 255, 0.32);
+  --tip-fg: #ffffff;
+  --dock-bloom: rgba(255, 255, 255, 0.2);
+}
+
+/* ---------- Global Tactile Click Ripple & Specular Glint ---------- */
+.fx-ripple-host {
+  overflow: hidden;
+}
+.fx-ripple-host:not(.modal-close-btn):not(.pl-play-badge):not(.sync-back-btn) {
+  position: relative;
+}
+
+.fx-ripple {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 6;
+  background: radial-gradient(circle, var(--ripple-color) 0%, rgba(255, 255, 255, 0.08) 54%, transparent 72%);
+  transform: scale(0);
+  opacity: 0.9;
+  animation: fxRippleExpand 0.56s var(--ease-liquid) forwards;
+}
+
+@keyframes fxRippleExpand {
+  0% { transform: scale(0); opacity: 0.85; }
+  55% { opacity: 0.42; }
+  100% { transform: scale(1); opacity: 0; }
+}
+
+/* Cursor-following Liquid Glass glint overlay (pure GPU opacity layer — zero gradient clash!) */
+.home-feature::after,
+.pl-cover-wrap::after,
+.theme-card::after,
+.preset-btn::after,
+.qlp-chip-sm::after,
+.gs-trigger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(150px circle at var(--gx, 50%) var(--gy, 50%), var(--shine-color), transparent 70%);
+  transition: opacity 0.26s ease;
+}
+.home-feature::after {
+  background: radial-gradient(280px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 232, 210, 0.16), transparent 68%);
+}
+#viewHome[data-layout="songs"] .home-feature::after {
+  background: radial-gradient(240px circle at var(--gx, 50%) var(--gy, 50%), rgba(196, 227, 255, 0.18), transparent 68%);
+}
+.pl-cover-wrap::after {
+  background: radial-gradient(170px circle at var(--gx, 50%) var(--gy, 50%), rgba(255, 255, 255, 0.22), transparent 68%);
+}
+.home-feature.is-shining::after,
+.pl-cover-wrap.is-shining::after,
+.theme-card.is-shining::after,
+.preset-btn.is-shining::after,
+.qlp-chip-sm.is-shining::after,
+.gs-trigger.is-shining::after {
+  opacity: 1;
+}
+.theme-card,
+.preset-btn,
+.qlp-chip-sm {
+  position: relative;
+  overflow: hidden;
+}
+
+/* ---------- Heart Celebration Burst & Play Shockwave ---------- */
+.fx-heart-burst {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  z-index: 260;
+}
+.fx-heart-ring {
+  position: absolute;
+  left: -14px;
+  top: -14px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #ff4b6e;
+  box-shadow: 0 0 12px rgba(255, 59, 92, 0.55);
+  animation: fxHeartRing 0.48s var(--ease-liquid) forwards;
+}
+.fx-heart-spark {
+  position: absolute;
+  left: -2.5px;
+  top: -2.5px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #ff3b5c, #ff9ab2);
+  box-shadow: 0 0 8px rgba(255, 59, 92, 0.72);
+  animation: fxHeartSpark 0.52s var(--ease-liquid) var(--sd, 0ms) forwards;
+}
+@keyframes fxHeartRing {
+  0% { transform: scale(0.35); opacity: 0.95; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+@keyframes fxHeartSpark {
+  0% { transform: translate3d(0, 0, 0) scale(0.4); opacity: 1; }
+  55% { opacity: 1; }
+  100% { transform: translate3d(var(--dx), var(--dy), 0) scale(0); opacity: 0; }
+}
+
+.fx-heart-pop svg {
+  animation: fxHeartBeat 0.46s var(--ease-spring);
+}
+@keyframes fxHeartBeat {
+  0% { transform: scale(1); }
+  22% { transform: scale(0.72); }
+  54% { transform: scale(1.38); }
+  78% { transform: scale(0.92); }
+  100% { transform: scale(1); }
+}
+
+.fx-play-shock {
+  position: fixed;
+  left: 0;
+  top: 0;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 240;
+  border: 1.5px solid rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 14px rgba(255, 255, 255, 0.25);
+  animation: fxPlayShock 0.46s var(--ease-liquid) forwards;
+}
+:root[data-theme="light"] .fx-play-shock {
+  border-color: rgba(22, 28, 46, 0.34);
+  box-shadow: 0 0 12px rgba(22, 28, 46, 0.14);
+}
+@keyframes fxPlayShock {
+  0% { opacity: 0.72; scale: 1; }
+  100% { opacity: 0; scale: 1.62; }
+}
+
+/* ============================================================================
+ * 1. TOP-RIGHT HOME LAYOUT SWITCHER (推荐 / 歌单 / 单曲) — ALL 3 THEMES
+ * ============================================================================ */
+.home-layouts {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0;
+  padding: 4px;
+  border-radius: 999px;
+  border: 1px solid var(--surface-border);
+  background: var(--seg-bg);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(0, 0, 0, 0.14);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.2s var(--ease-spring);
+}
+.home-layouts:hover {
+  border-color: var(--ui-panel-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16), 0 6px 20px rgba(0, 0, 0, 0.2);
+}
+/* Replace glass-only ::before with unified .glass-seg-thumb across ALL themes */
+:root[data-theme="glass"] .home-layouts::before {
+  display: none;
+}
+.home-layouts::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.12) 22%, transparent 50%, rgba(255, 255, 255, 0.12) 78%, rgba(255, 255, 255, 0.44));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  opacity: 0.72;
+}
+:root[data-theme="light"] .home-layouts::after {
+  opacity: 0.45;
+}
+:root[data-theme="glass"] .home-layouts::after {
+  opacity: 1;
+}
+
+.home-layouts button {
+  position: relative;
+  z-index: 1;
+  justify-content: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-weight: 540;
+  transition: color 0.22s ease, transform 0.18s var(--ease-spring);
+}
+.home-layouts:has(> .glass-seg-thumb) button[aria-pressed="true"] {
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-primary);
+  font-weight: 650;
+}
+.home-layouts button:hover:not([aria-pressed="true"]) {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.08);
+}
+:root[data-theme="light"] .home-layouts button:hover:not([aria-pressed="true"]) {
+  background: rgba(20, 28, 46, 0.06);
+}
+.home-layouts button:active {
+  transform: scale(0.93);
+}
+.home-layouts button svg {
+  transition: transform 0.28s var(--ease-spring), opacity 0.2s ease;
+}
+.home-layouts button:hover svg {
+  transform: scale(1.1);
+}
+.home-layouts button[aria-pressed="true"] svg {
+  transform: scale(1.08);
+  animation: fxLayoutIconPop 0.38s var(--ease-spring);
+}
+@keyframes fxLayoutIconPop {
+  0% { transform: scale(0.76) rotate(-10deg); }
+  65% { transform: scale(1.16) rotate(4deg); }
+  100% { transform: scale(1.08) rotate(0deg); }
+}
+
+/* Unified Liquid Glass Sliding Thumb for ALL Segmented Controls */
+.glass-seg-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: var(--seg-pill-bg);
+  border: 1px solid var(--seg-pill-border);
+  box-shadow: var(--seg-pill-shadow);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform;
+  transition:
+    transform 0.36s var(--ease-elastic),
+    width 0.34s var(--ease-liquid),
+    opacity 0.2s ease,
+    background 0.3s ease;
+}
+.glass-seg-thumb.no-trans {
+  transition: none !important;
+}
+.glass-seg-thumb.is-shifting,
+.seg-thumb.is-shifting {
+  animation: fxPillStretch 0.32s var(--ease-liquid);
+}
+@keyframes fxPillStretch {
+  0% { filter: brightness(1); }
+  45% { filter: brightness(1.16); }
+  100% { filter: brightness(1); }
+}
+
+/* Unified Liquid Glass Tray for Settings Drawer Tabs */
+.drawer-tabs {
+  position: relative;
+  margin: 8px 14px 4px;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 12px;
+  background: var(--mini-seg-bg);
+  border: 1px solid var(--ui-card-border);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+.drawer-tab {
+  border-color: transparent;
+  background: transparent;
+  border-radius: 9px;
+}
+.drawer-tab:hover:not(.active) {
+  background: rgba(255, 255, 255, 0.06);
+}
+:root[data-theme="light"] .drawer-tab:hover:not(.active) {
+  background: rgba(20, 28, 46, 0.05);
+}
+.search-tabs,
+.mini-seg {
+  position: relative;
+}
+.drawer-tabs .glass-seg-thumb {
+  border-radius: 9px;
+  background: var(--ui-chip-active-bg);
+  border-color: var(--ui-chip-active-border);
+  box-shadow: var(--ui-chip-active-shadow);
+}
+.mini-seg .glass-seg-thumb {
+  border-radius: 7px;
+  background: var(--ui-chip-active-bg);
+  border-color: var(--ui-chip-active-border);
+  box-shadow: var(--ui-chip-active-shadow);
+}
+.drawer-tabs:has(> .glass-seg-thumb) .drawer-tab.active,
+.search-tabs:has(> .glass-seg-thumb) .search-tab-btn.active,
+.mini-seg:has(> .glass-seg-thumb) button.active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.drawer-tab,
+.search-tab-btn,
+.mini-seg button {
+  position: relative;
+  z-index: 1;
+}
+.drawer-tab:active,
+.search-tab-btn:active,
+.mini-seg button:active,
+.seg-btn:active {
+  transform: scale(0.94);
+}
+.seg-thumb {
+  transition: transform 0.36s var(--ease-elastic);
+}
+
+/* Home layout transition choreography */
+#viewHome.layout-switching .home-feature {
+  animation: fxCardRise 0.36s var(--ease-liquid) both;
+}
+#viewHome.layout-switching .home-songs {
+  animation: fxCardRise 0.38s var(--ease-liquid) 0.04s both;
+}
+#viewHome.layout-switching .home-playlists {
+  animation: fxCardRise 0.4s var(--ease-liquid) 0.06s both;
+}
+@keyframes fxCardRise {
+  from { opacity: 0.45; transform: translate3d(0, 10px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* ============================================================================
+ * 2. LEFT SIDEBAR — LIQUID GLASS INDICATOR, ICON PHYSICS, SEARCH & FOOTER
+ * ============================================================================ */
+.sidebar-search {
+  border-radius: 11px;
+  background: var(--surface-bg);
+  border: 1px solid transparent;
+  transition: background 0.22s ease, border-color 0.24s ease, box-shadow 0.26s ease, transform 0.2s var(--ease-spring);
+}
+.sidebar-search:hover {
+  background: var(--surface-hover);
+}
+.sidebar-search:focus-within {
+  background: var(--surface-hover);
+  border-color: rgba(255, 255, 255, 0.26);
+  box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.14), 0 6px 18px rgba(0, 0, 0, 0.18);
+  transform: translateY(-0.5px);
+}
+:root[data-theme="light"] .sidebar-search:focus-within {
+  border-color: rgba(255, 59, 92, 0.34);
+  box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.1), 0 4px 14px rgba(20, 28, 46, 0.08);
+}
+.sidebar-search svg {
+  transition: transform 0.26s var(--ease-spring), color 0.22s ease;
+}
+.sidebar-search:focus-within svg {
+  color: var(--accent-red);
+  transform: scale(1.12) rotate(-8deg);
+}
+.sidebar-search input {
+  border-radius: 11px;
+}
+.sidebar-search input:focus,
+:root[data-theme="glass"] .sidebar-search input:focus {
+  box-shadow: none;
+}
+
+/* Floating Liquid Glass Active Capsule inside .sidebar-nav */
+.sidebar-nav {
+  position: relative;
+  gap: 4px;
+}
+.nav-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--nav-pill-bg);
+  border: 1px solid var(--nav-pill-border);
+  box-shadow: var(--nav-pill-shadow);
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0;
+  will-change: transform;
+  transition:
+    transform 0.38s var(--ease-elastic),
+    height 0.24s var(--ease-liquid),
+    opacity 0.22s ease;
+}
+.nav-indicator.is-visible {
+  opacity: 1;
+}
+.nav-indicator.no-trans {
+  transition: none !important;
+}
+/* Luminous rose/accent anchor bar on left edge of floating capsule */
+.nav-indicator::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ff6b86, #ff3b5c);
+  box-shadow: 0 0 10px rgba(255, 59, 92, 0.72);
+  transition: transform 0.28s var(--ease-spring);
+}
+.nav-indicator.is-gliding::before {
+  transform: scaleY(1.38);
+}
+
+.nav-item {
+  position: relative;
+  z-index: 1;
+  border-radius: 12px;
+  padding: 9.5px 12px 9.5px 14px;
+  gap: 11px;
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.22s var(--ease-spring);
+}
+.nav-item:hover:not(.active) {
+  background: var(--surface-bg);
+  color: var(--text-primary);
+}
+.nav-item:hover svg {
+  transform: scale(1.1);
+}
+.nav-item:hover span {
+  transform: translateX(2px);
+}
+.nav-item:active {
+  transform: scale(0.962);
+}
+.nav-item.active {
+  color: var(--text-primary);
+  font-weight: 660;
+}
+.nav-item.active:hover {
+  background: transparent;
+}
+.nav-item svg {
+  flex-shrink: 0;
+  transition: transform 0.3s var(--ease-spring), color 0.22s ease, filter 0.25s ease;
+}
+.nav-item span {
+  transition: transform 0.24s var(--ease-liquid);
+}
+.nav-item.active svg {
+  filter: drop-shadow(0 0 7px rgba(255, 59, 92, 0.42));
+}
+:root[data-theme="light"] .nav-item.active svg {
+  filter: drop-shadow(0 2px 6px rgba(255, 59, 92, 0.24));
+}
+
+/* Signature SVG micro-animations per navigation destination */
+.nav-item[data-app-view="home"].fx-nav-pop svg {
+  animation: fxIconPopSpin 0.44s var(--ease-spring);
+}
+.nav-item[data-app-view="daily"].fx-nav-pop svg {
+  animation: fxIconWiggle 0.44s var(--ease-spring);
+}
+#roamNavBtn.fx-nav-pop svg {
+  animation: fxRadioPulse 0.46s var(--ease-spring);
+}
+#likedNavBtn.fx-nav-pop svg {
+  animation: fxHeartBeat 0.46s var(--ease-spring);
+}
+.nav-item[data-app-view="recent"].fx-nav-pop svg {
+  animation: fxClockRewind 0.46s var(--ease-spring);
+}
+.nav-item[data-app-view="offline"].fx-nav-pop svg {
+  animation: fxDownloadDrop 0.44s var(--ease-spring);
+}
+
+@keyframes fxIconPopSpin {
+  0% { transform: scale(0.75) rotate(-24deg); }
+  60% { transform: scale(1.22) rotate(8deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+@keyframes fxIconWiggle {
+  0% { transform: scale(0.84) rotate(0deg); }
+  35% { transform: scale(1.18) rotate(-12deg); }
+  70% { transform: scale(1.06) rotate(7deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+@keyframes fxRadioPulse {
+  0% { transform: scale(0.78); }
+  45% { transform: scale(1.26); }
+  100% { transform: scale(1); }
+}
+@keyframes fxClockRewind {
+  0% { transform: rotate(0deg) scale(0.9); }
+  55% { transform: rotate(-165deg) scale(1.14); }
+  100% { transform: rotate(-360deg) scale(1); }
+}
+@keyframes fxDownloadDrop {
+  0% { transform: translateY(-4px) scale(0.88); }
+  50% { transform: translateY(3px) scale(1.12); }
+  100% { transform: translateY(0) scale(1); }
+}
+
+/* Sidebar Playlists tactile polish */
+.side-pl-btn {
+  padding: 5px 9px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition: background 0.2s ease, border-color 0.2s ease, color 0.18s ease, transform 0.2s var(--ease-spring), box-shadow 0.22s ease;
+}
+.side-pl-btn:hover {
+  transform: translateX(2px);
+}
+.side-pl-btn:active {
+  transform: scale(0.968);
+}
+.side-pl-btn img {
+  transition: transform 0.28s var(--ease-spring), box-shadow 0.24s ease;
+}
+.side-pl-btn:hover img {
+  transform: scale(1.09);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.34);
+}
+.side-pl-btn.active {
+  background: var(--nav-pill-bg);
+  border-color: var(--nav-pill-border);
+  box-shadow: var(--nav-pill-shadow);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Sidebar Footer Utils micro-interactions */
+.account-row {
+  border-radius: 10px;
+  transition: background 0.2s ease, transform 0.2s var(--ease-spring);
+}
+.account-row:hover {
+  transform: translateY(-1px);
+}
+.account-row:active {
+  transform: scale(0.95);
+}
+.account-avatar {
+  transition: transform 0.28s var(--ease-spring), box-shadow 0.24s ease;
+}
+.account-row:hover .account-avatar {
+  transform: scale(1.1);
+  box-shadow: 0 0 12px rgba(255, 59, 92, 0.42);
+}
+
+.util-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  transition: background 0.18s ease, color 0.18s ease, transform 0.22s var(--ease-spring);
+}
+.util-icon-btn:hover {
+  transform: scale(1.12);
+}
+.util-icon-btn:active {
+  transform: scale(0.86);
+}
+#settingsBtn svg {
+  transition: transform 0.36s var(--ease-spring);
+}
+#settingsBtn:hover svg {
+  transform: rotate(45deg);
+}
+#settingsBtn.active svg {
+  transform: rotate(90deg);
+}
+.fx-sun-spin svg {
+  animation: fxSunSpin 0.46s var(--ease-spring);
+}
+@keyframes fxSunSpin {
+  0% { transform: rotate(0deg) scale(0.8); }
+  55% { transform: rotate(195deg) scale(1.18); }
+  100% { transform: rotate(180deg) scale(1); }
+}
+.fx-pin-bounce svg {
+  animation: fxPinBounce 0.4s var(--ease-spring);
+}
+@keyframes fxPinBounce {
+  0% { transform: scale(0.82) rotate(0deg); }
+  45% { transform: scale(1.22) rotate(-24deg) translateY(-2px); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+#pinBtn.active svg {
+  transform: rotate(-32deg);
+}
+
+/* ============================================================================
+ * 3. BOTTOM DOCK PLAYER & IMMERSIVE TRANSPORT CONTROLS
+ * ============================================================================ */
+.dock-player::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.26) 24%, rgba(255, 255, 255, 0.38) 50%, rgba(255, 255, 255, 0.26) 76%, transparent 100%);
+  opacity: 0.72;
+}
+:root[data-theme="light"] .dock-player::before {
+  background: linear-gradient(90deg, transparent 0%, rgba(20, 28, 46, 0.12) 25%, rgba(20, 28, 46, 0.16) 50%, rgba(20, 28, 46, 0.12) 75%, transparent 100%);
+}
+
+/* Dock Left Cover & Track Swap Animation */
+.dock-left {
+  padding: 5px 9px 5px 4px;
+  border-radius: 12px;
+  transition: background 0.2s ease, transform 0.22s var(--ease-spring);
+}
+.dock-left:hover {
+  transform: translateY(-1px);
+}
+.dock-left:active {
+  transform: scale(0.97);
+}
+.dock-cover-wrap {
+  transition: transform 0.28s var(--ease-spring), box-shadow 0.26s ease;
+}
+.dock-left:hover .dock-cover-wrap {
+  transform: scale(1.04);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.38);
+}
+.dock-cover-hint svg {
+  transform: scale(0.75) rotate(-12deg);
+  transition: transform 0.28s var(--ease-spring);
+}
+.dock-left:hover .dock-cover-hint svg {
+  transform: scale(1) rotate(0deg);
+}
+
+.fx-track-next {
+  animation: fxTrackNext 0.32s var(--ease-liquid);
+}
+.fx-track-prev {
+  animation: fxTrackPrev 0.32s var(--ease-liquid);
+}
+.fx-cover-pop {
+  animation: fxCoverPop 0.36s var(--ease-spring);
+}
+@keyframes fxTrackNext {
+  0% { opacity: 0.35; transform: translate3d(12px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fxTrackPrev {
+  0% { opacity: 0.35; transform: translate3d(-12px, 0, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fxCoverPop {
+  0% { transform: scale(0.88); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+/* Dock Transport & Utility Buttons — Circular Frosted Bloom + Kinetic Physics */
+.dock-btns {
+  gap: 10px;
+}
+.dock-right {
+  gap: 5px;
+}
+.dock-ctrl {
+  width: 31px;
+  height: 31px;
+  transition: transform 0.24s var(--ease-spring), color 0.2s ease, background 0.2s ease, box-shadow 0.24s ease;
+}
+.dock-ctrl:not(.dock-play)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--dock-bloom);
+  opacity: 0;
+  transform: scale(0.56);
+  pointer-events: none;
+  transition: transform 0.26s var(--ease-spring), opacity 0.2s ease;
+}
+.dock-ctrl:not(.dock-play):hover {
+  background: transparent;
+  transform: scale(1.1);
+}
+.dock-ctrl:not(.dock-play):hover::before {
+  opacity: 1;
+  transform: scale(1);
+}
+.dock-ctrl:not(.dock-play):active {
+  transform: scale(0.84);
+}
+.dock-ctrl svg {
+  position: relative;
+  z-index: 1;
+}
+
+/* Active Shuffle / Repeat — clean resting state with rose glow dot; frosted halo blooms on hover */
+.dock-ctrl.sub.active {
+  color: #ff4d6d;
+}
+.dock-ctrl.sub.active svg {
+  filter: drop-shadow(0 0 6px rgba(255, 59, 92, 0.42));
+}
+.dock-ctrl.sub.active:hover::before {
+  background: rgba(255, 59, 92, 0.2);
+  opacity: 1;
+  transform: scale(1.04);
+}
+.dock-ctrl.sub::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ff4d6d;
+  box-shadow: 0 0 6px rgba(255, 59, 92, 0.85);
+  opacity: 0;
+  transform: scale(0);
+  transition: transform 0.28s var(--ease-spring), opacity 0.2s ease;
+}
+.dock-ctrl.sub.active::after {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.single-repeat::before {
+  z-index: 2;
+  animation: fxBadgePop 0.34s var(--ease-spring);
+}
+@keyframes fxBadgePop {
+  0% { transform: scale(0); opacity: 0; }
+  70% { transform: scale(1.3); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+/* Smooth Play / Pause Cross-Morph (Dock & Immersive) */
+.dock-ctrl.dock-play {
+  width: 36px;
+  height: 36px;
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  transition: transform 0.26s var(--ease-spring), background 0.22s ease, box-shadow 0.26s ease;
+}
+.dock-ctrl.dock-play:hover {
+  transform: scale(1.1);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34), 0 0 18px rgba(255, 255, 255, 0.24);
+}
+.dock-ctrl.dock-play:active {
+  transform: scale(0.86);
+}
+:root.is-app-playing .dock-ctrl.dock-play {
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.28), 0 0 16px rgba(255, 255, 255, 0.22);
+}
+:root[data-theme="light"].is-app-playing .dock-ctrl.dock-play {
+  box-shadow: 0 6px 18px rgba(20, 28, 48, 0.26), 0 0 14px rgba(255, 59, 92, 0.16);
+}
+
+/* Keep both icons mounted and cross-morph cleanly via opacity + scale + rotate */
+.dock-play #miniIconPlay,
+.dock-play #miniIconPause {
+  position: absolute;
+  display: block !important;
+  transition: transform 0.28s var(--ease-spring), opacity 0.18s ease;
+}
+.dock-play #miniIconPlay {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+.dock-play #miniIconPause {
+  opacity: 0;
+  transform: scale(0.48) rotate(-36deg);
+}
+.dock-play.is-playing #miniIconPlay {
+  opacity: 0;
+  transform: scale(0.48) rotate(36deg);
+}
+.dock-play.is-playing #miniIconPause {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+/* Immersive Play Button Cross-Morph too */
+.play-btn {
+  position: relative;
+  transition: transform 0.28s var(--ease-spring), background 0.24s ease, box-shadow 0.26s ease;
+}
+.play-btn:hover {
+  transform: scale(1.09);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.3), 0 0 22px rgba(255, 255, 255, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+}
+.play-btn:active {
+  transform: scale(0.88);
+}
+.play-btn .icon-play,
+.play-btn .icon-pause {
+  position: absolute;
+  display: block !important;
+  transition: transform 0.3s var(--ease-spring), opacity 0.2s ease;
+}
+.play-btn .icon-play {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+.play-btn .icon-pause {
+  opacity: 0;
+  transform: scale(0.5) rotate(-36deg);
+}
+.immersive-overlay.is-playing .play-btn .icon-play {
+  opacity: 0;
+  transform: scale(0.5) rotate(36deg);
+}
+.immersive-overlay.is-playing .play-btn .icon-pause {
+  opacity: 1;
+  transform: scale(1) rotate(0deg);
+}
+
+/* Kinetic Click Micro-Animations on Transport & Right Controls */
+.fx-play-bounce {
+  animation: fxPlayBounce 0.36s var(--ease-spring);
+}
+@keyframes fxPlayBounce {
+  0% { transform: scale(0.85); }
+  55% { transform: scale(1.13); }
+  100% { transform: scale(1); }
+}
+
+.fx-kick-left svg {
+  animation: fxKickLeft 0.3s var(--ease-spring);
+}
+@keyframes fxKickLeft {
+  0% { transform: translateX(0) scale(1); }
+  38% { transform: translateX(-5px) scale(0.86); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+.fx-kick-right svg {
+  animation: fxKickRight 0.3s var(--ease-spring);
+}
+@keyframes fxKickRight {
+  0% { transform: translateX(0) scale(1); }
+  38% { transform: translateX(5px) scale(0.86); }
+  100% { transform: translateX(0) scale(1); }
+}
+
+.fx-shuffle-pop svg {
+  animation: fxShufflePop 0.38s var(--ease-spring);
+}
+@keyframes fxShufflePop {
+  0% { transform: scale(0.8) rotate(0deg); }
+  45% { transform: scale(1.22) rotate(-14deg); }
+  78% { transform: scale(0.95) rotate(6deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.fx-repeat-spin svg {
+  animation: fxRepeatSpin 0.42s var(--ease-spring);
+}
+@keyframes fxRepeatSpin {
+  0% { transform: rotate(0deg) scale(0.88); }
+  65% { transform: rotate(195deg) scale(1.14); }
+  100% { transform: rotate(180deg) scale(1); }
+}
+
+.fx-ctrl-pop svg,
+.fx-ctrl-pop.dock-lyric-txt {
+  animation: fxCtrlPop 0.36s var(--ease-spring);
+}
+@keyframes fxCtrlPop {
+  0% { transform: scale(0.82); }
+  52% { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+
+.fx-mute-shake svg {
+  animation: fxMuteShake 0.34s var(--ease-liquid);
+}
+@keyframes fxMuteShake {
+  0%, 100% { transform: translateX(0); }
+  22% { transform: translateX(-3px) rotate(-8deg); }
+  52% { transform: translateX(3px) rotate(8deg); }
+  78% { transform: translateX(-1.5px); }
+}
+
+/* Tactile "词" Lyrics pill button */
+.dock-ctrl.dock-lyric-txt {
+  width: 31px;
+  height: 29px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 680;
+  letter-spacing: 0;
+}
+.dock-ctrl.dock-lyric-txt:hover {
+  color: var(--accent-red);
+}
+
+.dock-ctrl.dock-heart.liked {
+  color: #ff3b5c;
+}
+.dock-ctrl.dock-heart.liked:hover::before {
+  background: rgba(255, 59, 92, 0.22);
+  opacity: 1;
+  transform: scale(1.06);
+}
+
+/* Tactile Progress Bars, Volume Sliders, Hover Ghost Fill, Elastic Knobs & Floating Tooltips */
+.slider-hover-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.26);
+  transform-origin: left center;
+  transform: scaleX(0);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+:root[data-theme="light"] .slider-hover-fill {
+  background: rgba(20, 28, 46, 0.16);
+}
+.slider-hover-fill.is-visible {
+  opacity: 1;
+}
+.dock-track-rail,
+.progress-rail,
+.vol-track-rail {
+  transition: height 0.2s var(--ease-spring), background-color 0.2s ease;
+}
+.dock-fill::after,
+.progress-fill::after,
+.dock-vol-fill::after,
+.vol-fill::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: 18px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.55));
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.dock-track:hover .dock-fill::after,
+.dock-track.dragging .dock-fill::after,
+.progress-track:hover .progress-fill::after,
+.progress-track.dragging .progress-fill::after,
+.dock-vol-track:hover .dock-vol-fill::after,
+.dock-vol-track.dragging .dock-vol-fill::after,
+.vol-track:hover .vol-fill::after,
+.vol-track.dragging .vol-fill::after {
+  opacity: 1;
+}
+
+.dock-knob {
+  width: 12px;
+  height: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42), 0 0 0 0 rgba(255, 255, 255, 0.35);
+  transition: opacity 0.18s ease, box-shadow 0.22s ease, transform 0.22s linear;
+}
+.dock-track:hover .dock-knob {
+  transform: translate3d(var(--knob-x, -6px), -50%, 0) scale(1.06);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.42), 0 0 0 3px rgba(255, 255, 255, 0.18);
+}
+.dock-track.dragging .dock-knob {
+  transform: translate3d(var(--knob-x, -6px), -50%, 0) scale(1.26);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.46), 0 0 0 5px rgba(255, 255, 255, 0.22);
+}
+
+.progress-track.dragging .progress-knob {
+  transform: translate3d(var(--knob-x, -6px), -50%, 0) scale(1.24);
+  box-shadow: var(--ui-slider-glow), 0 0 0 5px rgba(255, 255, 255, 0.18);
+}
+
+/* Volume Elastic Knob */
+.dock-vol-track {
+  width: 78px;
+}
+.vol-knob {
+  position: absolute;
+  left: var(--vol-pct, 72%);
+  top: 50%;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--track-fill);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.36);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, -50%, 0) scale(0.5);
+  transition: opacity 0.18s ease, transform 0.24s var(--ease-spring), box-shadow 0.22s ease;
+}
+.dock-vol-track:hover .vol-knob,
+.vol-track:hover .vol-knob {
+  opacity: 1;
+  transform: translate3d(-50%, -50%, 0) scale(1);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4), 0 0 0 3px rgba(255, 255, 255, 0.18);
+}
+.dock-vol-track.dragging .vol-knob,
+.vol-track.dragging .vol-knob {
+  opacity: 1;
+  transform: translate3d(-50%, -50%, 0) scale(1.24);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.44), 0 0 0 5px rgba(255, 255, 255, 0.22);
+}
+
+/* Floating Hover Preview Tooltip above Progress & Volume Sliders */
+.slider-tip {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 8px);
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--tip-bg);
+  border: 1px solid var(--tip-border);
+  color: var(--tip-fg);
+  font-size: 10.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 60;
+  opacity: 0;
+  scale: 0.84;
+  translate: 0 4px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: opacity 0.16s ease, scale 0.22s var(--ease-spring), translate 0.22s var(--ease-spring);
+}
+/* On dock progress bar, perch cleanly above the Play/Pause button so zero controls are ever obscured */
+#miniProgressTrack .slider-tip {
+  bottom: calc(100% + 44px);
+}
+.slider-tip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 6px;
+  height: 6px;
+  margin-left: -3px;
+  margin-top: -3px;
+  background: var(--tip-bg);
+  border-right: 1px solid var(--tip-border);
+  border-bottom: 1px solid var(--tip-border);
+  transform: rotate(45deg);
+}
+.slider-tip.is-visible {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+}
+
+/* Immersive transport buttons enhanced springs */
+.transport-btn,
+.transport-sub {
+  transition: transform 0.24s var(--ease-spring), color 0.2s ease, background 0.2s ease;
+}
+.transport-btn:hover,
+.transport-sub:hover {
+  background: var(--surface-bg);
+  transform: scale(1.12);
+}
+.transport-btn:active,
+.transport-sub:active {
+  transform: scale(0.86);
+}
+
+/* ============================================================================
+ * 4. CUSTOM LIQUID GLASS SELECT DROPDOWNS & ENHANCED LIBRARY FILTER INPUT
+ * ============================================================================ */
+.gs-native {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.gs-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  flex-shrink: 0;
+}
+.gs-wrap.gs-compact {
+  flex-shrink: 1;
+}
+.slider-row .gs-wrap.gs-compact {
+  width: 100%;
+}
+.seg-row .gs-wrap.gs-compact {
+  max-width: 174px;
+}
+
+.gs-trigger {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 114px;
+  max-width: 100%;
+  width: 100%;
+  height: 36px;
+  padding: 0 11px 0 13px;
+  border-radius: 11px;
+  border: 1px solid var(--surface-border);
+  background: var(--gs-trigger-bg);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 530;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition:
+    background 0.22s ease,
+    border-color 0.22s ease,
+    box-shadow 0.24s ease,
+    transform 0.22s var(--ease-spring);
+}
+.gs-wrap.gs-compact .gs-trigger {
+  min-width: 108px;
+  height: 31px;
+  padding: 0 9px 0 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  gap: 7px;
+}
+.gs-trigger:hover:not(:disabled) {
+  background: var(--gs-trigger-hover);
+  border-color: var(--ui-panel-border);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  transform: translateY(-0.5px);
+}
+.gs-trigger:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.gs-wrap.is-open .gs-trigger {
+  border-color: rgba(255, 59, 92, 0.52);
+  box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.15), 0 8px 22px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.gs-trigger:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.gs-trigger.gs-pop {
+  animation: fxGsPop 0.32s var(--ease-spring);
+}
+@keyframes fxGsPop {
+  0% { transform: scale(0.95); }
+  55% { transform: scale(1.035); }
+  100% { transform: scale(1); }
+}
+
+.gs-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  text-align: left;
+}
+.gs-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform 0.3s var(--ease-spring), color 0.2s ease;
+}
+.gs-trigger:hover .gs-chevron,
+.gs-wrap.is-open .gs-chevron {
+  color: var(--text-primary);
+}
+.gs-wrap.is-open .gs-chevron {
+  transform: rotate(180deg);
+}
+
+/* Floating Liquid Glass Portal Menu */
+.gs-menu {
+  position: fixed;
+  z-index: 250;
+  padding: 6px;
+  border-radius: 15px;
+  border: 1px solid var(--gs-menu-border);
+  background: var(--gs-menu-bg);
+  box-shadow: var(--gs-menu-shadow);
+  backdrop-filter: blur(28px) saturate(1.55);
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  opacity: 0;
+  transform: translate3d(0, -7px, 0) scale(0.92);
+  pointer-events: none;
+  transition:
+    opacity 0.18s ease,
+    transform 0.28s var(--ease-spring);
+  scrollbar-width: thin;
+  scrollbar-color: var(--surface-hover) transparent;
+}
+.gs-menu.open-up {
+  transform: translate3d(0, 7px, 0) scale(0.92);
+}
+.gs-menu.is-open {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  pointer-events: auto;
+}
+.gs-menu::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+  pointer-events: none;
+}
+
+.gs-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  opacity: 0;
+  transform: translate3d(0, 4px, 0);
+  transition:
+    background 0.16s ease,
+    color 0.16s ease,
+    transform 0.2s var(--ease-spring);
+}
+.gs-menu.is-open .gs-option {
+  animation: fxOptIn 0.26s var(--ease-liquid) calc(var(--gs-i, 0) * 18ms) forwards;
+}
+@keyframes fxOptIn {
+  from { opacity: 0; transform: translate3d(0, 5px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.gs-option:hover:not(:disabled),
+.gs-option:focus-visible:not(:disabled) {
+  background: var(--gs-opt-hover);
+  outline: none;
+  transform: translateX(2px);
+}
+.gs-option:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.gs-option.is-selected {
+  background: var(--gs-opt-active);
+  color: var(--gs-opt-active-fg);
+  font-weight: 630;
+}
+.gs-option.is-disabled {
+  opacity: 0.42 !important;
+  cursor: default;
+}
+.gs-option-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.gs-option-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.18s ease, transform 0.28s var(--ease-spring);
+}
+.gs-option.is-selected .gs-option-check {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Enhanced Library Filter Input (Offline Music & Playlist Detail — Screenshot 3) */
+.library-tools {
+  gap: 10px;
+}
+.library-tools input[type="search"] {
+  height: 36px;
+  padding: 0 14px 0 36px;
+  border-radius: 11px;
+  border: 1px solid var(--surface-border);
+  background-color: var(--surface-bg);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='rgba(255,255,255,0.58)' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='20' y1='20' x2='16.2' y2='16.2'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 12px center;
+  color: var(--text-primary);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+  transition: background-color 0.2s ease, border-color 0.22s ease, box-shadow 0.24s ease;
+}
+:root[data-theme="light"] .library-tools input[type="search"] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='rgba(20,28,46,0.52)' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='20' y1='20' x2='16.2' y2='16.2'/%3E%3C/svg%3E");
+}
+.library-tools input[type="search"]::placeholder {
+  color: var(--text-secondary);
+  opacity: 0.78;
+}
+.library-tools input[type="search"]:hover {
+  background-color: var(--surface-hover);
+}
+.library-tools input[type="search"]:focus {
+  outline: none;
+  background-color: var(--surface-hover);
+  border-color: rgba(255, 59, 92, 0.56);
+  box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.16), 0 6px 18px rgba(0, 0, 0, 0.16);
+}
+
+/* ============================================================================
+ * 5. APP-WIDE TACTILE POLISH — CARDS, ROWS, SWITCHES, MENUS, DRAWERS & BUTTONS
+ * ============================================================================ */
+
+/* Hero Feature Card (私人漫游) */
+.home-feature {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.34s var(--ease-liquid), box-shadow 0.34s ease;
+}
+.home-feature:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.34), inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+}
+.home-feature:active {
+  transform: scale(0.988);
+}
+.feature-play {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.26s var(--ease-spring), box-shadow 0.26s ease;
+}
+.feature-play svg {
+  transition: transform 0.28s var(--ease-spring);
+}
+.home-feature:hover .feature-play {
+  transform: scale(1.06) translateX(2px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32), inset 0 1px 4px rgba(255, 255, 255, 0.38);
+}
+.home-feature:hover .feature-play svg {
+  transform: translateX(2px) scale(1.1);
+}
+.home-feature:active .feature-play {
+  transform: scale(0.94);
+}
+.feature-kicker svg {
+  transition: transform 0.3s var(--ease-spring);
+}
+.home-feature:hover .feature-kicker svg {
+  transform: scaleY(1.16);
+}
+
+/* Playlist Cards — Elevation, Cover Zoom & Bouncy Play Badge */
+.pl-cover-wrap {
+  transition: transform 0.32s var(--ease-spring), box-shadow 0.32s ease, border-color 0.26s ease;
+}
+.pl-cover-wrap img {
+  transition: transform 0.48s var(--ease-liquid);
+}
+.pl-card:hover .pl-cover-wrap {
+  transform: translateY(-5px);
+  box-shadow: 0 18px 34px rgba(0, 0, 0, 0.36);
+}
+.pl-card:hover .pl-cover-wrap img {
+  transform: scale(1.06);
+}
+.pl-card:active .pl-cover-wrap {
+  transform: translateY(-1px) scale(0.968);
+  transition-duration: 0.14s;
+}
+.pl-play-badge {
+  transform: scale(0.68) translateY(8px);
+  transition: opacity 0.22s ease, transform 0.32s var(--ease-spring), background 0.2s ease, box-shadow 0.22s ease;
+}
+.pl-card:hover .pl-play-badge {
+  opacity: 1;
+  transform: scale(1) translateY(0);
+}
+.pl-play-badge:hover {
+  transform: scale(1.14) !important;
+  background: #ffffff;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+}
+.pl-play-badge:active {
+  transform: scale(0.9) !important;
+}
+.pl-name {
+  transition: color 0.2s ease;
+}
+.pl-card:hover .pl-name {
+  color: var(--text-primary);
+}
+
+/* Track Rows — Crisp Tactile Feedback & Zero-DOM Playing Glow */
+.track-row {
+  transition: background 0.18s ease, transform 0.2s var(--ease-spring), box-shadow 0.2s ease;
+}
+.track-row:hover {
+  background: var(--surface-bg);
+}
+.track-row:active {
+  transform: scale(0.992);
+}
+.tr-cover {
+  transition: transform 0.28s var(--ease-spring), box-shadow 0.24s ease;
+}
+.track-row:hover .tr-cover {
+  transform: scale(1.07);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+.track-row.is-current {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 3px 0 0 #ff3b5c;
+}
+.tr-like-btn {
+  transition: transform 0.24s var(--ease-spring), background 0.18s ease, color 0.18s ease;
+}
+.tr-like-btn:hover {
+  transform: scale(1.18);
+}
+.tr-like-btn:active {
+  transform: scale(0.82);
+}
+.tr-like-btn.liked svg {
+  filter: drop-shadow(0 0 6px rgba(255, 59, 92, 0.48));
+}
+.tr-more {
+  transition: background 0.18s ease, color 0.18s ease, transform 0.22s var(--ease-spring);
+}
+.tr-more:hover {
+  transform: scale(1.1);
+}
+.tr-more:active {
+  transform: scale(0.88);
+}
+
+/* Primary & Secondary Action Buttons */
+.section-action-btn,
+.import-btn,
+.skin-edit-btn,
+.reset-btn,
+.modal-btn {
+  transition: transform 0.24s var(--ease-spring), background 0.2s ease, box-shadow 0.24s ease, filter 0.2s ease, border-color 0.2s ease;
+}
+.section-action-btn:hover:not(:disabled),
+.import-btn:hover:not(:disabled) {
+  transform: translateY(-1.5px) scale(1.025);
+}
+.section-action-btn.primary:hover:not(:disabled) {
+  box-shadow: 0 10px 26px rgba(255, 59, 92, 0.46);
+  filter: brightness(1.06);
+}
+.section-action-btn:active:not(:disabled),
+.import-btn:active:not(:disabled),
+.skin-edit-btn:active,
+.reset-btn:active,
+.modal-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.text-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  transition: color 0.18s ease, transform 0.22s var(--ease-spring);
+}
+.text-link-btn svg {
+  transition: transform 0.24s var(--ease-spring);
+}
+.text-link-btn:hover svg {
+  transform: translateX(2.5px);
+}
+.text-link-btn:active {
+  transform: scale(0.94);
+}
+#homeDailyBtn svg {
+  transition: transform 0.26s var(--ease-spring), color 0.2s ease;
+}
+#homeDailyBtn:hover svg {
+  transform: translateX(3px);
+  color: var(--accent-red);
+}
+
+/* Liquid Apple Switches — Knob stretches smoothly on press just like iOS/macOS! */
+.switch-track::after {
+  transition: transform 0.28s var(--ease-spring), width 0.2s var(--ease-liquid), background 0.24s ease;
+}
+.apple-switch:active .switch-track::after {
+  width: 20px;
+}
+.apple-switch:active input:checked + .switch-track::after {
+  transform: translateX(10px);
+}
+
+/* Settings Drawer Panes, Theme Cards, Presets & Range Sliders */
+.drawer-pane.active {
+  animation: fxPaneFade 0.26s var(--ease-liquid);
+}
+@keyframes fxPaneFade {
+  from { opacity: 0; transform: translate3d(0, 7px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+.theme-card,
+.preset-btn,
+.qlp-chip-sm,
+.qlp-toggle {
+  transition: transform 0.24s var(--ease-spring), background 0.2s ease, border-color 0.2s ease, box-shadow 0.22s ease, opacity 0.2s ease;
+}
+.theme-card:hover,
+.preset-btn:hover,
+.qlp-chip-sm:hover,
+.qlp-toggle:hover {
+  transform: translateY(-1.5px);
+}
+.theme-card:active,
+.preset-btn:active,
+.qlp-chip-sm:active,
+.qlp-toggle:active {
+  transform: scale(0.94);
+}
+
+.drawer-close {
+  transition: transform 0.26s var(--ease-spring), background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+.drawer-close:hover {
+  transform: rotate(90deg) scale(1.08);
+}
+.drawer-close:active {
+  transform: rotate(90deg) scale(0.88);
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  transition: transform 0.22s var(--ease-spring), box-shadow 0.22s ease;
+}
+input[type="range"]:hover::-webkit-slider-thumb {
+  transform: scale(1.2);
+}
+input[type="range"]:active::-webkit-slider-thumb {
+  transform: scale(1.3);
+  box-shadow: var(--ui-slider-glow), 0 0 0 4px rgba(255, 255, 255, 0.18);
+}
+
+/* Context Menu (#songMenu) Liquid Glass Spring Entry */
+.song-menu {
+  box-shadow: var(--gs-menu-shadow);
+  border-color: var(--gs-menu-border);
+  animation: fxMenuPop 0.22s var(--ease-spring);
+}
+@keyframes fxMenuPop {
+  from { opacity: 0; transform: scale(0.91) translateY(-4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+.song-menu button {
+  transition: background 0.14s ease, color 0.14s ease, transform 0.18s var(--ease-spring);
+}
+.song-menu button:hover {
+  transform: translateX(2px);
+}
+.song-menu button:active {
+  transform: scale(0.97);
+}
+
+/* Queue Items & Icon Pills */
+.queue-item {
+  transition: background 0.2s ease, transform 0.24s var(--ease-spring), border-color 0.2s ease;
+}
+.queue-item:active {
+  transform: scale(0.985);
+}
+.icon-pill,
+.icon-chrome-btn,
+.mini-chip,
+.imm-back-btn,
+.qlp-fab,
+.sync-back-btn {
+  transition: transform 0.24s var(--ease-spring), background 0.2s ease, border-color 0.2s ease, color 0.2s ease, box-shadow 0.22s ease;
+}
+.icon-pill:hover,
+.icon-chrome-btn:hover {
+  transform: scale(1.1);
+}
+.icon-pill:active,
+.icon-chrome-btn:active,
+.mini-chip:active,
+.qlp-fab:active,
+.sync-back-btn:active {
+  transform: scale(0.9);
+}
+.imm-back-btn svg {
+  transition: transform 0.24s var(--ease-spring);
+}
+.imm-back-btn:hover svg {
+  transform: translateX(-2.5px);
+}
+
+/* Toast Spring Pop */
+.seek-toast {
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  transition: opacity 0.2s ease, transform 0.3s var(--ease-spring), visibility 0s linear 0.22s, background 0.3s ease, border-color 0.3s ease;
+}
+.seek-toast.visible {
+  transition: opacity 0.2s ease, transform 0.32s var(--ease-spring), visibility 0s linear 0s, background 0.3s ease, border-color 0.3s ease;
+}
+
+/* Window Caption Controls Micro-Polish */
+.win-btn svg {
+  transition: transform 0.22s var(--ease-spring);
+}
+.win-btn:hover svg {
+  transform: scale(1.14);
+}
+.win-btn:active svg {
+  transform: scale(0.88);
+}
+
+/* App View Smooth Entrance */
+.app-view.active {
+  animation: fxViewEnter 0.28s var(--ease-liquid);
+}
+@keyframes fxViewEnter {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(0.992); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+/* ============================================================================
+ * 6. PERFORMANCE & REDUCED-MOTION GUARDRAILS
+ * ============================================================================ */
+:root[data-perf="ultra"] .gs-menu,
+:root[data-perf="ultra"] .seek-toast,
+:root[data-perf="ultra"] .song-menu {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+:root[data-perf="ultra"] .fx-ripple,
+:root[data-perf="ultra"] .fx-heart-burst,
+:root[data-perf="ultra"] .fx-play-shock,
+:root[data-perf="ultra"] .pl-cover-wrap::after {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-indicator,
+  .glass-seg-thumb,
+  .seg-thumb,
+  .gs-menu,
+  .gs-option,
+  .slider-tip,
+  .dock-play #miniIconPlay,
+  .dock-play #miniIconPause,
+  .play-btn .icon-play,
+  .play-btn .icon-pause,
+  .app-view.active,
+  .drawer-pane.active,
+  .song-menu {
+    transition-duration: 0.01ms !important;
+    animation: none !important;
+  }
+  .gs-menu.is-open .gs-option {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .fx-ripple,
+  .fx-heart-burst,
+  .fx-play-shock {
+    display: none !important;
+  }
+}

@@ -5,8 +5,9 @@ use crate::crypto::{eapi_encrypt, weapi_encrypt};
 use crate::json_cache::{JsonBody, JsonCache};
 use crate::win32::{dpapi_protect, dpapi_unprotect};
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
+use flate2::read::GzDecoder;
 use image::{ImageBuffer, Rgba};
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use qrcode::QrCode;
 use rand::Rng;
 use reqwest::blocking::Client;
@@ -15,22 +16,70 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Cursor;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+mod library;
+
 const UA_WEB: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+fn read_json_resp(resp: reqwest::blocking::Response) -> Result<Value, String> {
+    let is_gzip = resp
+        .headers()
+        .get(reqwest::header::CONTENT_ENCODING)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|s| s.to_ascii_lowercase().contains("gzip"));
+    if is_gzip {
+        let dec = GzDecoder::new(resp);
+        serde_json::from_reader::<_, Value>(dec).map_err(|e| format!("error decoding response body: {e}"))
+    } else {
+        resp.json::<Value>().map_err(|e| e.to_string())
+    }
+}
 
 #[derive(Default)]
 struct State {
     cookies: HashMap<String, String>,
     profile: Option<Value>,
     liked_ids: Arc<HashSet<i64>>,
+    liked_playlist_id: Option<i64>,
     user_playlists_count: usize,
     home_cache: Option<(Instant, JsonBody)>,
     upl_cache: Option<(Instant, Vec<Value>)>,
     pl_cache: HashMap<(i64, i32), (Instant, JsonBody)>,
     url_cache: HashMap<(i64, String), (Instant, Value)>,
     swr_inflight: HashSet<String>,
+}
+
+impl State {
+    fn account_cookies(&self, uid: i64) -> Option<HashMap<String, String>> {
+        if uid <= 0 || self.profile.as_ref()?["userId"] != uid || self.cookies.get("MUSIC_U")?.is_empty() {
+            return None;
+        }
+        Some(self.cookies.clone())
+    }
+}
+
+fn listening_log(event: &Value) -> Option<Value> {
+    let id = event["id"].as_i64().filter(|id| *id > 0)?;
+    let mut details = json!({
+        "type": "song", "id": id, "content": format!("id={id}"),
+        "mainsite": "1", "mainsiteWeb": "1"
+    });
+    let action = event["action"].as_str()?;
+    match action {
+        "startplay" => {}
+        "play" => {
+            let seconds = event["time"].as_u64().filter(|s| (1..=86400).contains(s))?;
+            let end = event["end"].as_str().filter(|s| matches!(*s, "ui" | "interrupt"))?;
+            details["time"] = json!(seconds);
+            details["end"] = json!(end);
+            details["wifi"] = json!(0);
+            details["download"] = json!(0);
+        }
+        _ => return None,
+    }
+    Some(json!({ "logs": json!([{ "action": action, "json": details }]).to_string() }))
 }
 
 // Expire by absolute deadline. A disk hit must not start a new freshness period.
@@ -49,6 +98,9 @@ fn insert_timed<K: Eq + std::hash::Hash + Clone, V>(
     map.insert(key, (now + ttl, value));
 }
 
+type UrlInflight = HashMap<(i64, String), Arc<OnceLock<Value>>>;
+type PlInflight = HashMap<(i64, i32), Arc<OnceLock<Result<JsonBody, String>>>>;
+
 #[derive(Clone)]
 pub struct NeteaseClient {
     http: Client,
@@ -57,6 +109,8 @@ pub struct NeteaseClient {
     state: Arc<RwLock<State>>,
     lyrics: Arc<JsonCache<i64>>,
     comments: Arc<JsonCache<(i64, i32, i32)>>,
+    url_inflight: Arc<Mutex<UrlInflight>>,
+    pl_inflight: Arc<Mutex<PlInflight>>,
     dpapi_path: PathBuf,
     legacy_json_path: PathBuf,
 }
@@ -85,6 +139,8 @@ impl NeteaseClient {
             state: Arc::new(RwLock::new(State::default())),
             lyrics: Arc::new(JsonCache::new(128, Duration::from_secs(30 * 86400))),
             comments: Arc::new(JsonCache::new(48, Duration::from_secs(120))),
+            url_inflight: Arc::new(Mutex::new(HashMap::new())),
+            pl_inflight: Arc::new(Mutex::new(HashMap::new())),
             dpapi_path: data_dir.join("session.dpapi"),
             legacy_json_path: data_dir.join("session.json"),
         };
@@ -197,16 +253,27 @@ impl NeteaseClient {
         }
     }
 
-    fn weapi(&self, path: &str, mut payload: Value, capture_cookies: bool) -> Result<Value, String> {
+    fn weapi(&self, path: &str, payload: Value, capture_cookies: bool) -> Result<Value, String> {
         let cookies = self.state.read().cookies.clone();
+        self.send_weapi(path, payload, capture_cookies, cookies)
+    }
+
+    fn send_weapi(&self, path: &str, mut payload: Value, capture_cookies: bool, mut cookies: HashMap<String, String>) -> Result<Value, String> {
+        // Web playback logs use a separate host and a browser session. Keep the
+        // desktop markers on the original session for song URL requests.
+        let logging = path == "feedback/weblog";
+        let host = if logging {
+            cookies.retain(|key, _| !matches!(key.as_str(), "os" | "appver" | "channel"));
+            "clientlogusf.music.163.com"
+        } else {
+            "music.163.com"
+        };
         let csrf = cookies.get("__csrf").cloned().unwrap_or_default();
-        if !csrf.is_empty() {
+        let mut url = format!("https://{host}/weapi/{}", path.trim_start_matches('/'));
+        if logging || !csrf.is_empty() {
             if let Some(obj) = payload.as_object_mut() {
                 obj.entry("csrf_token").or_insert_with(|| Value::String(csrf.clone()));
             }
-        }
-        let mut url = format!("https://music.163.com/weapi/{}", path.trim_start_matches('/'));
-        if !csrf.is_empty() {
             url.push_str(&format!("?csrf_token={}", csrf));
         }
         let text = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
@@ -216,6 +283,7 @@ impl NeteaseClient {
             .post(&url)
             .header("Referer", "https://music.163.com/")
             .header("Origin", "https://music.163.com")
+            .header("Accept-Encoding", "gzip")
             .header("Cookie", Self::cookie_header(&cookies))
             .form(&form)
             .send()
@@ -223,7 +291,39 @@ impl NeteaseClient {
         if capture_cookies {
             self.capture_set_cookies(&resp);
         }
-        resp.json::<Value>().map_err(|e| e.to_string())
+        read_json_resp(resp)
+    }
+
+    pub fn report_listening(&self, event: &Value) -> Value {
+        let Some(body) = listening_log(event) else {
+            return json!({ "ok": false, "error": "invalid" });
+        };
+        let uid = event["userId"].as_i64().unwrap_or(0);
+        // Validate and snapshot under the same lock, before doing any I/O.
+        let Some(cookies) = self.state.read().account_cookies(uid) else {
+            return json!({ "ok": false, "error": "session" });
+        };
+        match self.send_weapi("feedback/weblog", body, false, cookies) {
+            Ok(res) => json!({ "ok": res["code"] == 200 || res["code"] == "200", "code": res["code"] }),
+            Err(_) => json!({ "ok": false, "error": "network" }),
+        }
+    }
+
+    pub fn account_level(&self, uid: i64) -> Value {
+        let Some(cookies) = self.state.read().account_cookies(uid) else {
+            return json!({ "ok": false });
+        };
+        if let Ok(res) = self.send_weapi("user/level", json!({}), false, cookies) {
+            let data = &res["data"];
+            if res["code"] == 200 && (data["userId"].is_null() || data["userId"] == uid) {
+                return json!({
+                    "ok": true, "level": data["level"], "plays": data["nowPlayCount"],
+                    "days": data["nowLoginCount"], "nextPlays": data["nextPlayCount"],
+                    "nextDays": data["nextLoginCount"]
+                });
+            }
+        }
+        json!({ "ok": false })
     }
 
     fn eapi(&self, api_path: &str, mut payload: Value) -> Result<Value, String> {
@@ -263,11 +363,12 @@ impl NeteaseClient {
             .post(&url)
             .header("User-Agent", "NeteaseMusicDesktop/3.1.3.203419")
             .header("Referer", "https://music.163.com/")
+            .header("Accept-Encoding", "gzip")
             .header("Cookie", Self::cookie_header(&cookies))
             .form(&[("params", params)])
             .send()
             .map_err(|e| e.to_string())?;
-        resp.json::<Value>().map_err(|e| e.to_string())
+        read_json_resp(resp)
     }
 
     pub fn has_login_cookie(&self) -> bool {
@@ -396,6 +497,7 @@ impl NeteaseClient {
             Self::default_cookies(&mut g.cookies);
             g.profile = None;
             g.liked_ids = Arc::default();
+            g.liked_playlist_id = None;
             g.user_playlists_count = 0;
         }
         self.clear_data_caches(true);
@@ -439,7 +541,7 @@ impl NeteaseClient {
             Ok(res) => {
                 let code = res.get("code").and_then(|v| v.as_i64()).unwrap_or(0);
                 if code == 200 {
-                    {
+                    let liked_pid = {
                         let mut g = self.state.write();
                         if like {
                             Arc::make_mut(&mut g.liked_ids).insert(song_id);
@@ -447,10 +549,18 @@ impl NeteaseClient {
                             Arc::make_mut(&mut g.liked_ids).remove(&song_id);
                         }
                         g.home_cache = None;
-                        g.pl_cache.clear();
-                    }
+                        if let Some(pid) = g.liked_playlist_id {
+                            g.pl_cache.retain(|(p, _), _| *p != pid);
+                            Some(pid)
+                        } else {
+                            g.pl_cache.clear();
+                            None
+                        }
+                    };
                     self.cache.delete_meta_prefix("home_");
-                    self.cache.delete_meta_prefix("pl_");
+                    if let Some(pid) = liked_pid {
+                        self.cache.delete_meta_prefix(&format!("pl_{pid}_"));
+                    }
                     json!({ "ok": true, "liked": like })
                 } else {
                     json!({ "ok": false, "code": code, "error": res.get("msg").and_then(|v| v.as_str()).unwrap_or("操作失败") })
@@ -513,47 +623,66 @@ impl NeteaseClient {
         });
         let bytes = Arc::new(serde_json::to_vec(&out).expect("serialize home"));
         if !playlists.is_empty() || !daily.is_empty() {
-            self.state.write().home_cache = Some((Instant::now(), bytes.clone()));
+            self.state.write().home_cache = Some((Instant::now() + Duration::from_secs(300), bytes.clone()));
             self.cache.put_meta(&format!("home_{}", uid), &out);
         }
         bytes
     }
 
     pub fn get_home(&self) -> JsonBody {
-        if let Some((ts, ref data)) = self.state.read().home_cache {
-            if ts.elapsed().as_secs() < 300 {
+        if let Some((expires, ref data)) = self.state.read().home_cache {
+            if expires > Instant::now() {
                 return data.clone();
             }
         }
         let logged_in = self.has_login_cookie() && self.state.read().profile.is_some();
         let uid = if logged_in { self.current_uid() } else { 0 };
         let key = format!("home_{}", uid);
-        let (disk, fresh) = self.cache.get_meta(&key, 300.0);
-        if let Some(val) = disk {
-            if !fresh {
+        if let Some((val, age)) = self.cache.read_meta(&key) {
+            let remaining = (300.0 - age).max(0.0);
+            let bytes = Arc::new(serde_json::to_vec(&val).expect("serialize cached home"));
+            if remaining > 0.0 {
+                self.state.write().home_cache =
+                    Some((Instant::now() + Duration::from_secs_f64(remaining), bytes.clone()));
+            } else {
                 let me = self.clone();
                 self.run_swr(key, move || {
                     let _ = me.fetch_home_live();
                 });
             }
-            return Arc::new(serde_json::to_vec(&val).expect("serialize cached home"));
+            return bytes;
         }
         self.fetch_home_live()
     }
 
     fn fetch_user_playlists_live(&self, uid: i64) -> Vec<Value> {
-        let pls: Vec<Value> = self
-            .weapi("user/playlist", json!({ "uid": uid, "limit": 100, "offset": 0, "includeVideo": false }), false)
-            .ok()
-            .and_then(|r| r.get("playlist")?.as_array()
-                .map(|arr| arr.iter().map(normalize_playlist).collect()))
-            .unwrap_or_default();
+        let mut pls = Vec::new();
+        let mut seen = HashSet::new();
+        let mut offset = 0;
+        loop {
+            let Ok(res) = self.weapi("user/playlist", json!({
+                "uid": uid, "limit": 100, "offset": offset, "includeVideo": false
+            }), false) else { return pls };
+            let Some(page) = res["playlist"].as_array() else { return pls };
+            let before = pls.len();
+            pls.extend(page.iter().filter(|p| seen.insert(p["id"].as_i64())).map(normalize_playlist));
+            offset += page.len();
+            if pls.len() == before || res["more"] == false || (page.len() < 100 && res["more"] != true) { break; }
+        }
         if !pls.is_empty() {
+            let liked_pid = pls
+                .iter()
+                .find(|p| p["specialType"].as_i64() == Some(5))
+                .and_then(|p| p["id"].as_i64());
             let mut g = self.state.write();
+            if g.profile.as_ref().and_then(|p| p["userId"].as_i64()) != Some(uid) {
+                return Vec::new();
+            }
+            g.liked_playlist_id = liked_pid;
             g.user_playlists_count = pls.len();
-            g.upl_cache = Some((Instant::now(), pls.clone()));
+            g.upl_cache = Some((Instant::now() + Duration::from_secs(300), pls.clone()));
             drop(g);
-            self.cache.put_meta(&format!("upl_{}", uid), &json!(pls));
+            self.cache.put_meta(&format!("upl_all_{}", uid), &json!(pls));
         }
         pls
     }
@@ -563,16 +692,30 @@ impl NeteaseClient {
         if uid <= 0 {
             return Vec::new();
         }
-        if let Some((ts, ref pls)) = self.state.read().upl_cache {
-            if ts.elapsed().as_secs() < 300 {
+        if let Some((expires, ref pls)) = self.state.read().upl_cache {
+            if expires > Instant::now() {
                 return pls.clone();
             }
         }
-        let key = format!("upl_{}", uid);
-        let (disk, fresh) = self.cache.get_meta(&key, 300.0);
-        if let Some(Value::Array(pls)) = disk {
-            self.state.write().user_playlists_count = pls.len();
-            if !fresh {
+        let key = format!("upl_all_{}", uid);
+        if let Some((Value::Array(pls), age)) = self.cache.read_meta(&key) {
+            let remaining = (300.0 - age).max(0.0);
+            let liked_pid = pls
+                .iter()
+                .find(|p| p["specialType"].as_i64() == Some(5))
+                .and_then(|p| p["id"].as_i64());
+            {
+                let mut g = self.state.write();
+                g.user_playlists_count = pls.len();
+                if liked_pid.is_some() {
+                    g.liked_playlist_id = liked_pid;
+                }
+                if remaining > 0.0 {
+                    g.upl_cache =
+                        Some((Instant::now() + Duration::from_secs_f64(remaining), pls.clone()));
+                }
+            }
+            if remaining == 0.0 {
                 let me = self.clone();
                 self.run_swr(key, move || {
                     let _ = me.fetch_user_playlists_live(uid);
@@ -580,20 +723,52 @@ impl NeteaseClient {
             }
             return pls;
         }
-        self.fetch_user_playlists_live(uid)
+        let result = self.fetch_user_playlists_live(uid);
+        if result.is_empty() {
+            if let Some((Value::Array(old), _)) = self.cache.read_meta(&format!("upl_{uid}")) {
+                return old;
+            }
+        }
+        result
+    }
+
+    fn get_songs_detail_chunk(&self, chunk: &[i64], liked: &HashSet<i64>) -> Vec<Value> {
+        let c_arr: Vec<Value> = chunk.iter().map(|id| json!({ "id": id })).collect();
+        let c_str = Value::Array(c_arr).to_string();
+        let mut out = Vec::with_capacity(chunk.len());
+        if let Ok(res) = self.weapi("v3/song/detail", json!({ "c": c_str }), false) {
+            if let Some(arr) = res.get("songs").and_then(|v| v.as_array()) {
+                for s in arr {
+                    out.push(normalize_song(s, liked));
+                }
+            }
+        }
+        out
     }
 
     fn get_songs_detail(&self, ids: &[i64], liked: &HashSet<i64>) -> Vec<Value> {
-        let mut out = Vec::new();
-        for chunk in ids.chunks(200) {
-            let c_arr: Vec<Value> = chunk.iter().map(|id| json!({ "id": id })).collect();
-            let c_str = Value::Array(c_arr).to_string();
-            if let Ok(res) = self.weapi("v3/song/detail", json!({ "c": c_str }), false) {
-                if let Some(arr) = res.get("songs").and_then(|v| v.as_array()) {
-                    for s in arr {
-                        out.push(normalize_song(s, liked));
-                    }
-                }
+        let chunks: Vec<&[i64]> = ids.chunks(200).collect();
+        if chunks.len() <= 1 {
+            return chunks
+                .first()
+                .map(|c| self.get_songs_detail_chunk(c, liked))
+                .unwrap_or_default();
+        }
+        let mut out = Vec::with_capacity(ids.len());
+        // Fetch up to 4 batches concurrently while preserving original order.
+        for wave in chunks.chunks(4) {
+            let results: Vec<Vec<Value>> = std::thread::scope(|scope| {
+                let handles: Vec<_> = wave
+                    .iter()
+                    .map(|chunk| scope.spawn(|| self.get_songs_detail_chunk(chunk, liked)))
+                    .collect();
+                handles
+                    .into_iter()
+                    .map(|h| h.join().unwrap_or_default())
+                    .collect()
+            });
+            for part in results {
+                out.extend(part);
             }
         }
         out
@@ -615,13 +790,19 @@ impl NeteaseClient {
         if need_likes && self.has_login_cookie() {
             self.refresh_liked_ids();
         }
-        let res = self.weapi("v6/playlist/detail", json!({ "id": pid, "n": limit.clamp(1, 100000), "s": 8 }), false)?;
+        // Zero requests the whole trackIds list. Hydrate the remainder in batches
+        // instead of asking the detail endpoint for thousands of full records.
+        let n = if limit == 0 { 200 } else { limit.clamp(1, 100000) };
+        let res = self.weapi("v6/playlist/detail", json!({ "id": pid, "n": n, "s": 8 }), false)?;
         let pl = res.get("playlist").ok_or_else(|| "歌单不存在".to_string())?;
         let playlist = normalize_playlist(pl);
         let liked = self.state.read().liked_ids.clone();
-        let songs = playlist_songs(pl, limit.max(1) as usize, &liked, |ids| self.get_songs_detail(ids, &liked));
-        let cacheable = !songs.is_empty();
+        let count = if limit == 0 { usize::MAX } else { n as usize };
+        let songs = playlist_songs(pl, count, &liked, |ids| self.get_songs_detail(ids, &liked));
+        let incomplete = limit == 0 && songs.len() < playlist["trackCount"].as_u64().unwrap_or(0) as usize;
+        let cacheable = !songs.is_empty() && !incomplete;
         let mut out = json!({});
+        out["incomplete"] = json!(incomplete);
         out["playlist"] = playlist;
         out["songs"] = Value::Array(songs);
         let ttl = if cacheable { Duration::from_secs(120) } else { Duration::ZERO };
@@ -650,16 +831,37 @@ impl NeteaseClient {
             }
             return Ok(self.playlist_body(pid, limit, &val, Duration::from_secs_f64(remaining)));
         }
-        self.fetch_playlist_detail_live(pid, limit)
+        let slot = {
+            let mut inflight = self.pl_inflight.lock();
+            inflight.entry(ck).or_default().clone()
+        };
+        let res = slot
+            .get_or_init(|| {
+                self.fetch_playlist_detail_live(pid, limit).or_else(|err| {
+                    if limit == 0 {
+                        if let Some((mut old, _)) = self.cache.read_meta(&format!("pl_{pid}_160")) {
+                            old["incomplete"] = json!(true);
+                            return Ok(self.playlist_body(pid, limit, &old, Duration::ZERO));
+                        }
+                    }
+                    Err(err)
+                })
+            })
+            .clone();
+        let mut inflight = self.pl_inflight.lock();
+        if inflight.get(&ck).is_some_and(|s| Arc::ptr_eq(s, &slot)) {
+            inflight.remove(&ck);
+        }
+        res
     }
 
-    pub fn search(&self, keyword: &str, search_type: i32, limit: i32) -> Value {
+    pub fn search(&self, keyword: &str, search_type: i32, limit: i32, offset: u32) -> Value {
         let kw = keyword.trim();
         if kw.is_empty() {
             return json!({ "songs": [], "playlists": [] });
         }
         let is_playlist = search_type == 1000;
-        let payload = json!({ "s": kw, "type": search_type, "limit": limit, "offset": 0, "total": true });
+        let payload = json!({ "s": kw, "type": search_type, "limit": limit.clamp(1,100), "offset": offset, "total": true });
 
         let has_valid_result = |v: &Value| -> bool {
             if v.get("code").and_then(|c| c.as_i64()) != Some(200) {
@@ -694,8 +896,8 @@ impl NeteaseClient {
             }
         }
 
-        let Some(res) = res else {
-            return json!({ "songs": [], "playlists": [], "total": 0 });
+        let Some(res) = res.filter(has_valid_result) else {
+            return json!({ "ok": false, "songs": [], "playlists": [], "total": 0 });
         };
         let result = res.get("result").unwrap_or(&Value::Null);
         if is_playlist {
@@ -760,7 +962,23 @@ impl NeteaseClient {
                     return hit.clone();
                 }
             }
+            let slot = {
+                let mut inflight = self.url_inflight.lock();
+                inflight.entry(ck.clone()).or_default().clone()
+            };
+            let res = slot
+                .get_or_init(|| self.fetch_song_url_live(song_id, lvl, ck.clone()))
+                .clone();
+            let mut inflight = self.url_inflight.lock();
+            if inflight.get(&ck).is_some_and(|s| Arc::ptr_eq(s, &slot)) {
+                inflight.remove(&ck);
+            }
+            return res;
         }
+        self.fetch_song_url_live(song_id, lvl, ck)
+    }
+
+    fn fetch_song_url_live(&self, song_id: i64, lvl: &str, ck: (i64, String)) -> Value {
         let encode_type = if matches!(lvl, "lossless" | "hires") { "flac" } else { "aac" };
         let mut saw_api_no_url = false;
         let mut last_err: Option<String> = None;
@@ -997,6 +1215,8 @@ fn normalize_song(raw: &Value, liked: &HashSet<i64>) -> Value {
         "id": id,
         "title": raw.get("name").and_then(|v| v.as_str()).unwrap_or("未知歌曲"),
         "artist": artists,
+        "artistId": raw.pointer("/ar/0/id").or_else(||raw.pointer("/artists/0/id")).and_then(Value::as_i64),
+        "albumId": album_val.and_then(|a| a["id"].as_i64()),
         "album": album,
         "coverUrl": if cover.is_empty() { String::new() } else { format!("{}?param=640y640", cover) },
         "coverThumb": if cover.is_empty() { String::new() } else { format!("{}?param=160y160", cover) },
@@ -1018,6 +1238,7 @@ fn normalize_playlist(raw: &Value) -> Value {
         "trackCount": raw.get("trackCount").and_then(|v| v.as_i64()).unwrap_or(0),
         "playCount": raw.get("playCount").and_then(|v| v.as_i64()).unwrap_or(0),
         "creator": raw.pointer("/creator/nickname").and_then(|v| v.as_str()).unwrap_or(""),
+        "creatorId": raw["userId"].as_i64().or_else(||raw.pointer("/creator/userId").and_then(Value::as_i64)),
         "specialType": raw.get("specialType").and_then(|v| v.as_i64()).unwrap_or(0),
     })
 }
@@ -1183,6 +1404,46 @@ fn parse_yrc(yrc: &str, trans: &str) -> Vec<Value> {
     }
     attach_translations(&mut lines, trans);
     lines
+}
+
+#[cfg(test)]
+#[test]
+fn listening_log_only_reports_valid_playback() {
+    let start = listening_log(&json!({"action":"startplay","id":37})).unwrap();
+    let rows: Value = serde_json::from_str(start["logs"].as_str().unwrap()).unwrap();
+    assert_eq!(rows[0]["action"], "startplay");
+    assert_eq!(rows[0]["json"]["content"], "id=37");
+    assert!(rows[0]["json"].get("time").is_none());
+    for end in ["ui", "interrupt"] {
+        let event = json!({"action":"play","id":37,"userId":111,"time":42,"end":end});
+        let body = listening_log(&event).unwrap();
+        let rows: Value = serde_json::from_str(body["logs"].as_str().unwrap()).unwrap();
+        assert_eq!(rows, json!([{"action":"play","json":{
+            "id":37,"type":"song","content":"id=37","mainsite":"1","mainsiteWeb":"1",
+            "time":42,"wifi":0,"download":0,"end":end
+        }}]));
+    }
+    for invalid in [
+        json!({"action":"startplay","id":0}), json!({"action":"other","id":1}),
+        json!({"action":"play","id":1,"time":0,"end":"ui"}),
+        json!({"action":"play","id":1,"time":1,"end":"other"}),
+        json!({"action":"play","id":1,"time":-1,"end":"interrupt"}),
+    ] {
+        assert!(listening_log(&invalid).is_none());
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn listening_requires_matching_session() {
+    let mut state = State::default();
+    state.profile = Some(json!({"userId":123}));
+    assert!(state.account_cookies(123).is_none());
+    state.cookies.insert("MUSIC_U".into(), "test".into());
+    assert!(state.account_cookies(123).is_some());
+    assert!(state.account_cookies(456).is_none());
+    state.profile = None;
+    assert!(state.account_cookies(123).is_none());
 }
 
 #[cfg(test)]

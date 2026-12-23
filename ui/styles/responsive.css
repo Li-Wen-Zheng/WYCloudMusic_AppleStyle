@@ -1,0 +1,51 @@
+/* Animated mini equalizing bars inside active queue item */
+.qi-eq { display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; width: 16px; justify-content: center; }
+.qi-eq i { display: block; width: 2.5px; height: 100%; border-radius: 2px; background: var(--ui-accent); transform-origin: bottom; animation: eqBounce 0.72s ease-in-out infinite alternate; }
+.qi-eq i:nth-child(2) { animation-delay: 0.18s; animation-duration: 0.58s; }
+.qi-eq i:nth-child(3) { animation-delay: 0.34s; animation-duration: 0.8s; }
+.immersive-overlay:not(.is-playing) .qi-eq i { animation-play-state: paused; transform: scaleY(0.32); }
+.immersive-overlay:not(.open) .qi-eq i,
+.panel-view:not(.active) .qi-eq i,
+#accountModal:not(.open) .qr-spinner,
+:root.app-hidden .qi-eq i,
+:root.app-hidden .qr-spinner { animation-play-state: paused; }
+@keyframes eqBounce { from { transform: scaleY(0.24); } to { transform: scaleY(1); } }
+
+@media (max-width: 1080px) {
+  .main-area { --page-inset: 20px; }
+  .dock-player { gap: 10px; grid-template-columns: minmax(120px, 1fr) minmax(210px, 1.5fr) minmax(196px, 1fr); }
+  .dock-vol-track { width: 42px; }
+  .immersive-overlay.settings-open .window-body {
+    grid-template-columns: minmax(256px, 37%) 1fr;
+    gap: 16px;
+    padding: 8px 20px 20px 24px;
+  }
+  .immersive-overlay.settings-open .artwork-wrap { width: min(296px, 37vh); margin-bottom: 20px; }
+  .immersive-overlay.settings-open .orbit-ring { left: -668px; }
+  .immersive-overlay.settings-open .orbit-indicator { left: 52px; }
+  .immersive-overlay.settings-open .lyric-line { left: 66px; right: 16px; padding-right: 46px; }
+  .immersive-overlay.settings-open .lyrics-stage.flat-mode .lyric-line { left: 12px; right: 16px; }
+}
+
+@media (max-height: 720px) {
+  .home-content { row-gap: 14px; }
+  .home-heading h1 { font-size: 24px; }
+  .home-content .section-head { margin-bottom: 9px; }
+  #viewHome[data-layout="covers"] .pl-name { margin-top: 2px; }
+  #viewHome[data-layout="mix"] .track-row { padding-block: 3px; }
+  #viewHome[data-layout="mix"] #homeDailyList .tr-cover { width: 36px; height: 36px; }
+  .dock-player { flex-basis: 64px; }
+}
+
+@media (max-width: 960px) {
+  .app-shell { grid-template-columns: 194px 1fr; }
+  .sidebar-footer { gap: 4px; }
+  .account-name { max-width: 72px; }
+  .tr-album { display: none; }
+  .track-row { grid-template-columns: 26px 40px minmax(0, 1.5fr) 48px 30px; }
+  .window-body { grid-template-columns: minmax(256px, 37%) 1fr; gap: 16px; padding: 8px 20px 20px 24px; }
+  .orbit-ring { left: -668px; }
+  .orbit-indicator { left: 52px; }
+  .lyric-line { left: 66px; right: 16px; padding-right: 46px; }
+  .lyrics-stage.flat-mode .lyric-line { left: 12px; right: 16px; }
+}

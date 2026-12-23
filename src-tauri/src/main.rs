@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod audio;
+mod store;
 mod cache;
 mod crypto;
 mod http_server;
@@ -13,7 +15,7 @@ use http_server::{spawn_server, ServerCtx, WinCommand};
 use netease::NeteaseClient;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use tauri::{PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use win32::{
     acquire_single_instance, apply_win11_dwm, shutdown_tray, spawn_tray_and_hotkeys,
     start_native_drag, update_tray_state, TrayEvent, APP_TITLE,
@@ -25,11 +27,21 @@ fn build_bridge_script(token: &str) -> String {
   const __TOK = "{tok}";
   const callWin = (cmd, payload) => fetch("/api/win/" + cmd, {{
     method: "POST",
+    keepalive: cmd === "report_listening",
     headers: {{ "Content-Type": "application/json", "X-App-Token": __TOK }},
     body: JSON.stringify(payload || {{}}),
   }}).then(r => r.json()).catch(() => ({{}}));
   window.pywebview = {{
     api: {{
+      report_listening: event => callWin("report_listening", event),
+      account_level: userId => callWin("account_level", {{ userId }}),
+      store: payload => callWin("store", payload),
+      audio: payload => callWin("audio", payload),
+      cached_audio: payload => callWin("cached_audio", payload),
+      prepare_audio: (id, bytes, signal) => fetch("/api/win/pcm?id=" + id, {{
+        method:"POST", headers:{{"X-App-Token":__TOK}}, body:bytes, signal
+      }}).then(r => r.json()),
+      library: payload => callWin("library", payload),
       start_drag: () => {{ callWin("start_drag"); }},
       minimize: () => {{ callWin("minimize"); }},
       toggle_maximize: () => callWin("toggle_maximize").then(r => !!r.value),
@@ -71,6 +83,23 @@ fn save_window_geom(win: &tauri::WebviewWindow, cache: &CacheManager) {
             "window": { "maximized": true }
         }));
     }
+}
+
+// The HTTP server lives in this process. Let the webview finish the last
+// listening request before exiting, with a deadline even if the UI is hung.
+fn request_exit(win: &tauri::WebviewWindow, cache: &CacheManager, quitting: &AtomicBool) {
+    if quitting.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    save_window_geom(win, cache);
+    let handle = win.app_handle().clone();
+    let _ = win.eval("Promise.resolve(window.__finishListening?.()).finally(() => window.pywebview.api.force_exit())");
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        crate::store::checkpoint();
+        shutdown_tray();
+        handle.exit(0);
+    });
 }
 
 fn main() {
@@ -117,6 +146,7 @@ fn main() {
                 .inner_size(init_w, init_h)
                 .min_inner_size(920.0, 620.0)
                 .decorations(false)
+                .disable_drag_drop_handler()
                 .resizable(true)
                 .transparent(false)
                 .visible(true)
@@ -146,19 +176,13 @@ fn main() {
             let fq_ev = fq_close.clone();
             win.on_window_event(move |event| {
                 if let WindowEvent::CloseRequested { api, .. } = event {
-                    if fq_ev.load(Ordering::SeqCst) {
-                        save_window_geom(&win_ev, &cache_ev);
-                        shutdown_tray();
-                        return;
-                    }
+                    api.prevent_close();
                     if cache_ev.config().close_behavior == "tray" {
-                        api.prevent_close();
                         save_window_geom(&win_ev, &cache_ev);
                         let _ = win_ev.hide();
                         let _ = win_ev.eval("window.__onAppVisibility?.(false)");
                     } else {
-                        save_window_geom(&win_ev, &cache_ev);
-                        shutdown_tray();
+                        request_exit(&win_ev, &cache_ev, &fq_ev);
                     }
                 }
             });
@@ -207,17 +231,17 @@ fn main() {
                                     let _ = win_cmd.hide();
                                     let _ = win_cmd.eval("window.__onAppVisibility?.(false)");
                                 } else {
-                                    fq_cmd.store(true, Ordering::SeqCst);
-                                    save_window_geom(&win_cmd, &cache_cmd);
-                                    shutdown_tray();
-                                    handle_cmd.exit(0);
+                                    request_exit(&win_cmd, &cache_cmd, &fq_cmd);
                                 }
                             }
                             WinCommand::ForceExit => {
-                                fq_cmd.store(true, Ordering::SeqCst);
-                                save_window_geom(&win_cmd, &cache_cmd);
-                                shutdown_tray();
-                                handle_cmd.exit(0);
+                                if fq_cmd.load(Ordering::SeqCst) {
+                                    crate::store::checkpoint();
+                                    shutdown_tray();
+                                    handle_cmd.exit(0);
+                                } else {
+                                    request_exit(&win_cmd, &cache_cmd, &fq_cmd);
+                                }
                             }
                             WinCommand::PickCacheDir { initial, reply } => {
                                 let mut dlg = rfd::FileDialog::new().set_title("选择本地缓存保存目录（音频 / 封面 / 歌词）");
@@ -240,7 +264,6 @@ fn main() {
             let win_tr = win.clone();
             let cache_tr = cache_setup.clone();
             let fq_tr = force_quit.clone();
-            let handle_tr = app.handle().clone();
             std::thread::Builder::new()
                 .name("tray-events".into())
                 .spawn(move || {
@@ -262,12 +285,22 @@ fn main() {
                                 let _ = win_tr.eval("window.__trayCmd?.('next')");
                             }
                             TrayEvent::Exit => {
-                                fq_tr.store(true, Ordering::SeqCst);
-                                save_window_geom(&win_tr, &cache_tr);
-                                shutdown_tray();
-                                handle_tr.exit(0);
+                                request_exit(&win_tr, &cache_tr, &fq_tr);
                             }
                         }
+                    }
+                })
+                .ok();
+
+            // Push instant native audio transition/error notifications to WebView
+            let (audio_ev_tx, audio_ev_rx) = crossbeam_channel::bounded::<()>(4);
+            crate::audio::set_notifier(audio_ev_tx);
+            let win_aud = win.clone();
+            std::thread::Builder::new()
+                .name("audio-events".into())
+                .spawn(move || {
+                    while audio_ev_rx.recv().is_ok() {
+                        let _ = win_aud.eval("window.__nativeAudioNotify?.()");
                     }
                 })
                 .ok();

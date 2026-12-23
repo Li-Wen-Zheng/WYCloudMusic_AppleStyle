@@ -5,6 +5,7 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use md5::{Digest, Md5};
 use num_bigint::BigUint;
 use rand::Rng;
+use std::sync::OnceLock;
 
 type Aes128CbcEnc = cbc::Encryptor<aes::Aes128>;
 type Aes128EcbEnc = ecb::Encryptor<aes::Aes128>;
@@ -30,12 +31,17 @@ fn aes_ecb_upper_hex(data: &[u8], key: &[u8; 16]) -> String {
 }
 
 fn rsa_encrypt_hex(sec_key: &[u8; 16]) -> String {
+    static RSA_KEY: OnceLock<(BigUint, BigUint)> = OnceLock::new();
+    let (exp, modulus) = RSA_KEY.get_or_init(|| {
+        (
+            BigUint::from(0x010001u32),
+            BigUint::parse_bytes(MODULUS_HEX.as_bytes(), 16).expect("valid RSA modulus"),
+        )
+    });
     let mut rev = *sec_key;
     rev.reverse();
     let base = BigUint::from_bytes_be(&rev);
-    let exp = BigUint::from(0x010001u32);
-    let modulus = BigUint::parse_bytes(MODULUS_HEX.as_bytes(), 16).expect("valid RSA modulus");
-    let enc = base.modpow(&exp, &modulus);
+    let enc = base.modpow(exp, modulus);
     let h = enc.to_str_radix(16);
     if h.len() < 256 {
         format!("{}{}", "0".repeat(256 - h.len()), h)

@@ -10,6 +10,15 @@
     }
   </script>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles/library.css" />
+  <link rel="stylesheet" href="styles/transport.css" />
+  <link rel="stylesheet" href="styles/lyrics.css" />
+  <link rel="stylesheet" href="styles/queue.css" />
+  <link rel="stylesheet" href="styles/settings.css" />
+  <link rel="stylesheet" href="styles/account.css" />
+  <link rel="stylesheet" href="styles/responsive.css" />
+  <link rel="stylesheet" href="styles/sound.css" />
+  <link rel="stylesheet" href="styles/interactions.css" />
   <link rel="stylesheet" id="customSkinLink" href="/api/skin/custom.css" />
 </head>
 <body>
@@ -79,7 +88,15 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
           </svg>
-          <span>我的收藏</span>
+          <span>我喜欢的音乐</span>
+        </button>
+        <button class="nav-item" data-app-view="recent">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 10a9 9 0 1 1 1 7M3 5v5h5M12 7v5l4 2"/></svg>
+          <span>最近播放</span>
+        </button>
+        <button class="nav-item" data-app-view="offline">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12m-5-5 5 5 5-5M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4"/></svg>
+          <span>离线音乐</span>
         </button>
       </nav>
 
@@ -221,6 +238,9 @@
           </div>
         </section>
 
+        <section class="app-view" id="viewLibrary">
+          <div class="browse-scroll" id="libraryBody"></div>
+        </section>
         <!-- 5. Search -->
         <section class="app-view" id="viewSearch">
           <div class="browse-scroll">
@@ -379,6 +399,9 @@
               <p class="song-artist" id="songArtist">晚风电台 · 雨后蓝调</p>
             </div>
             <div class="meta-actions">
+              <button class="icon-pill" id="roamDislike" title="不喜欢，跳过并反馈给网易云" hidden>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="m6 6 12 12"/></svg>
+              </button>
               <button class="icon-pill heart-btn" id="heartBtn" aria-label="喜欢" title="同步红心">
                 <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
               </button>
@@ -452,7 +475,7 @@
 
           <div class="panel-view" id="queueView">
             <div class="comments-header">
-              <h2>播放队列</h2>
+              <h2 id="queueHeading">播放队列</h2>
               <span class="comment-count" id="queueCount">3 首歌曲</span>
             </div>
             <div class="import-bar">
@@ -460,6 +483,12 @@
               <button class="import-btn secondary" id="importLrcBtn"><span>导入 .lrc 歌词</span></button>
               <input type="file" id="audioFileInput" accept="audio/*" hidden />
               <input type="file" id="lrcFileInput" accept=".lrc,.txt" hidden />
+            </div>
+            <div class="queue-tools">
+              <button id="queueSelect">多选</button><button id="queueAll" hidden>全选</button>
+              <button id="queueRemove" hidden>移除所选</button><button id="queueUnique">去重</button>
+              <button id="queueSave">保存队列</button><button id="queueRestore">载入</button>
+              <button id="queueClear">清空</button>
             </div>
             <div class="queue-list" id="queueList"></div>
           </div>
@@ -550,7 +579,7 @@
     <!-- Toast -->
     <div class="seek-toast" id="seekToast" role="status" aria-live="polite"></div>
 
-    <!-- Settings Drawer (Categorized: 歌词 / 外观 / 客户端) -->
+    <!-- Settings Drawer (Categorized: 歌词 / 外观 / 音频 / 客户端) -->
     <aside class="settings-drawer" id="settingsDrawer" aria-hidden="true">
       <div class="drawer-header">
         <div>
@@ -565,6 +594,7 @@
       <div class="drawer-tabs" role="tablist" aria-label="设置分类">
         <button class="drawer-tab active" data-settings-tab="lyrics" role="tab" aria-selected="true">歌词</button>
         <button class="drawer-tab" data-settings-tab="appearance" role="tab" aria-selected="false">外观</button>
+        <button class="drawer-tab" data-settings-tab="sound" role="tab" aria-selected="false">音频</button>
         <button class="drawer-tab" data-settings-tab="client" role="tab" aria-selected="false">客户端</button>
       </div>
 
@@ -586,6 +616,14 @@
             </div>
           </div>
 
+          <div class="setting-group">
+            <div class="row-head"><span>当前歌曲 · 歌词校准</span><output class="val-badge" id="offsetText">同步</output></div>
+            <div class="cache-clear-row">
+              <button class="reset-btn" data-offset="-100">提前 0.1 秒</button>
+              <button class="reset-btn" data-offset="0">还原</button>
+              <button class="reset-btn" data-offset="100">延后 0.1 秒</button>
+            </div>
+          </div>
           <div class="setting-group">
             <div class="group-title">文字与排版</div>
             <label class="slider-row">
@@ -737,7 +775,66 @@
           </div>
         </div>
 
-        <!-- TAB 3: 客户端与本地缓存 -->
+        <div class="drawer-pane" data-settings-pane="sound">
+          <div class="setting-group">
+            <div class="row-head"><span class="group-title">播放与输出</span><span id="outputStatus" class="val-badge" aria-live="polite"></span></div>
+            <label class="seg-row">播放引擎
+              <select id="outputEngine">
+                <option value="web">流式播放</option>
+                <option value="native">原生无缝 · WASAPI</option>
+              </select>
+            </label>
+            <label class="slider-row"><span class="row-head">输出设备</span>
+              <select id="outputDevice"><option value="">跟随系统</option></select>
+            </label>
+            <p id="engineHint" class="setting-note"></p>
+            <div class="seg-row">
+              <span>音质</span>
+              <div class="mini-seg" data-setting="audioLevel">
+                <button data-val="standard">标准</button>
+                <button data-val="exhigh" class="active">极高</button>
+                <button data-val="lossless">无损</button>
+                <button data-val="hires">Hi-Res</button>
+              </div>
+            </div>
+            <div class="seg-row">
+              <span>倍速</span>
+              <div class="mini-seg" data-setting="playbackRate">
+                <button data-val="0.75">0.75x</button>
+                <button data-val="1" class="active">1.0x</button>
+                <button data-val="1.25">1.25x</button>
+                <button data-val="1.5">1.5x</button>
+              </div>
+            </div>
+          </div>
+          <div class="setting-group">
+            <div class="group-title">歌曲衔接</div>
+            <div class="switch-row">
+              <span>静默预加载下一首</span>
+              <label class="apple-switch"><input type="checkbox" id="optPreloadNext" aria-label="静默预加载下一首" checked /><span class="switch-track"></span></label>
+            </div>
+            <label class="slider-row">
+              <span class="row-head"><span>交叉淡入淡出</span><output id="fadeValue" class="val-badge"></output></span>
+              <input id="fade" type="range" min="0" max="12" step="1" value="0" />
+            </label>
+            <p class="setting-note" id="fadeHint"></p>
+            <div class="switch-row">
+              <span>播放与暂停渐变</span>
+              <label class="apple-switch"><input type="checkbox" id="smooth" aria-label="播放与暂停渐变"/><span class="switch-track"></span></label>
+            </div>
+            <div class="switch-row">
+              <span>音量均衡</span>
+              <label class="apple-switch"><input type="checkbox" id="normalize" aria-label="音量均衡"/><span class="switch-track"></span></label>
+            </div>
+          </div>
+          <div class="setting-group">
+            <div class="seg-row"><span>五段均衡器</span><select id="eqPreset" aria-label="均衡器预设"></select></div>
+            <div id="eqBands"></div>
+            <button class="reset-btn" id="resetSound">恢复默认音频设置</button>
+          </div>
+        </div>
+
+        <!-- Client -->
         <div class="drawer-pane" data-settings-pane="client">
           <div class="setting-group">
             <div class="group-title">本地缓存空间</div>
@@ -783,10 +880,6 @@
               <span>缓存歌词与歌单数据</span>
               <label class="apple-switch"><input type="checkbox" id="optCacheLyrics" checked /><span class="switch-track"></span></label>
             </div>
-            <div class="switch-row">
-              <span>静默预加载下一首</span>
-              <label class="apple-switch"><input type="checkbox" id="optPreloadNext" checked /><span class="switch-track"></span></label>
-            </div>
             <div class="cache-clear-row">
               <button class="reset-btn" id="clearAudioCacheBtn">清音频</button>
               <button class="reset-btn" id="clearImgCacheBtn">清封面</button>
@@ -795,25 +888,7 @@
           </div>
 
           <div class="setting-group">
-            <div class="group-title">播放与桌面行为</div>
-            <div class="seg-row">
-              <span>音质</span>
-              <div class="mini-seg" data-setting="audioLevel">
-                <button data-val="standard">标准</button>
-                <button data-val="exhigh" class="active">极高</button>
-                <button data-val="lossless">无损</button>
-                <button data-val="hires">Hi-Res</button>
-              </div>
-            </div>
-            <div class="seg-row">
-              <span>倍速</span>
-              <div class="mini-seg" data-setting="playbackRate">
-                <button data-val="0.75">0.75x</button>
-                <button data-val="1" class="active">1.0x</button>
-                <button data-val="1.25">1.25x</button>
-                <button data-val="1.5">1.5x</button>
-              </div>
-            </div>
+            <div class="group-title">桌面行为</div>
             <div class="seg-row">
               <span>关闭按钮</span>
               <div class="mini-seg" id="closeBehaviorSeg" data-client="closeBehavior">
@@ -880,6 +955,10 @@
             <div class="stat-pill"><strong id="modalStatPlaylists">—</strong><span>歌单</span></div>
             <div class="stat-pill"><strong id="modalStatLiked">—</strong><span>红心</span></div>
           </div>
+          <div id="cloudListening" hidden>
+            <p id="cloudLevel"></p>
+            <p id="cloudReport" role="status"></p>
+          </div>
         </div>
         <div class="modal-actions">
           <button class="modal-btn primary" id="syncAccountBtn">立即刷新歌单与红心</button>
@@ -890,8 +969,36 @@
     </div>
   </div>
 
+  <div id="songMenu" class="song-menu" hidden></div>
   <script src="tracks.js"></script>
+  <script src="core/native.js"></script>
   <script src="audio.js"></script>
+  <script src="queue.js"></script>
+  <script src="library.js"></script>
+  <script src="lyrics/parser.js"></script>
+  <script src="core/state.js"></script>
+  <script src="components/elements.js"></script>
+  <script src="core/utils.js"></script>
+  <script src="core/api.js"></script>
+  <script src="core/store.js"></script>
+  <script src="core/transitions.js"></script>
+  <script src="components/sound.js"></script>
+  <script src="views/navigation.js"></script>
+  <script src="components/artwork.js"></script>
+  <script src="views/account.js"></script>
+  <script src="views/home.js"></script>
+  <script src="core/listening.js"></script>
+  <script src="core/player.js"></script>
+  <script src="lyrics/timing.js"></script>
+  <script src="lyrics/renderer.js"></script>
+  <script src="components/queue-view.js"></script>
+  <script src="components/transport.js"></script>
+  <script src="components/settings.js"></script>
+  <script src="components/glass-select.js"></script>
+  <script src="components/interactions.js"></script>
+  <script src="core/scheduler.js"></script>
+  <script src="core/desktop.js"></script>
+  <script src="components/import.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
