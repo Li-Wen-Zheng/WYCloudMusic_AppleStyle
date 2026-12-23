@@ -184,6 +184,10 @@ pub fn dpapi_unprotect(cipher: &[u8]) -> Option<Vec<u8>> {
     }
 }
 
+pub fn is_tray_playing() -> bool {
+    TRAY_PLAYING.load(Ordering::SeqCst)
+}
+
 pub fn update_tray_state(tip: &str, playing: bool, cache_dir: &str) {
     TRAY_PLAYING.store(playing, Ordering::SeqCst);
     if let Some(m) = TRAY_TIP_STR.get() {

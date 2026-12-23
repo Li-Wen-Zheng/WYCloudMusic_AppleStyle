@@ -242,7 +242,6 @@ html, body {
   position: absolute;
   inset: -4%;
   pointer-events: none;
-  transform: translate3d(0, 0, 0);
 }
 
 .bg-layer-a {
@@ -283,6 +282,27 @@ html, body {
 }
 :root[data-perf="ultra"] .lyric-line {
   filter: none !important;
+}
+
+/* While hidden in system tray, drop offscreen GPU backdrop-filter & will-change layers. */
+:root.app-hidden .dock-player,
+:root.app-hidden .sidebar,
+:root.app-hidden .feature-play,
+:root.app-hidden .quick-lyric-panel,
+:root.app-hidden .settings-drawer,
+:root.app-hidden .modal-backdrop,
+:root.app-hidden .login-modal,
+:root.app-hidden .song-menu,
+:root.app-hidden .gs-menu,
+:root.app-hidden .seek-toast {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+:root.app-hidden .bg-layer-a,
+:root.app-hidden .orbit-ring,
+:root.app-hidden .lyric-line,
+:root.app-hidden .lyric-word {
+  will-change: auto !important;
 }
 
 .bg-vignette {

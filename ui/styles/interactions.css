@@ -314,7 +314,6 @@
   box-shadow: var(--seg-pill-shadow);
   pointer-events: none;
   opacity: 0;
-  will-change: transform;
   transition:
     transform 0.36s var(--ease-elastic),
     width 0.34s var(--ease-liquid),
@@ -465,7 +464,6 @@
   pointer-events: none;
   z-index: 0;
   opacity: 0;
-  will-change: transform;
   transition:
     transform 0.38s var(--ease-elastic),
     height 0.24s var(--ease-liquid),
@@ -1278,8 +1276,6 @@
   border: 1px solid var(--gs-menu-border);
   background: var(--gs-menu-bg);
   box-shadow: var(--gs-menu-shadow);
-  backdrop-filter: blur(28px) saturate(1.55);
-  -webkit-backdrop-filter: blur(28px) saturate(1.55);
   overflow-y: auto;
   overflow-x: hidden;
   display: flex;
@@ -1301,6 +1297,8 @@
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
   pointer-events: auto;
+  backdrop-filter: blur(28px) saturate(1.55);
+  -webkit-backdrop-filter: blur(28px) saturate(1.55);
 }
 .gs-menu::before {
   content: "";
@@ -1702,11 +1700,11 @@ input[type="range"]:active::-webkit-slider-thumb {
 
 /* Toast Spring Pop */
 .seek-toast {
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
   transition: opacity 0.2s ease, transform 0.3s var(--ease-spring), visibility 0s linear 0.22s, background 0.3s ease, border-color 0.3s ease;
 }
 .seek-toast.visible {
+  backdrop-filter: blur(16px) saturate(1.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.4);
   transition: opacity 0.2s ease, transform 0.32s var(--ease-spring), visibility 0s linear 0s, background 0.3s ease, border-color 0.3s ease;
 }
 

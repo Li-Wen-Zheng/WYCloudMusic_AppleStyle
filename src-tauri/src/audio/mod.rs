@@ -34,6 +34,11 @@ pub fn is_pending(id: u64) -> bool {
     id != 0 && PENDING_ID.load(Ordering::Acquire) == id
 }
 
+pub fn is_native_playing() -> bool {
+    let e = ENGINE.lock();
+    e.mixer.playing && e.mixer.current.is_some()
+}
+
 fn finish_prepare(id: u64, track: Option<Track>) -> Value {
     let Some(track) = track else {
         return json!({"ok":false,"error":"格式或时长超出原生解码范围"});

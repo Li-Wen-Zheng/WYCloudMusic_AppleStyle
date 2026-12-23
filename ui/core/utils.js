@@ -14,10 +14,18 @@ function directImg(url) {
   if (!url) return "";
   return url.startsWith("http://") ? "https://" + url.slice(7) : url;
 }
-function proxyImg(url) {
+function proxyImg(url, sizeParam) {
   if (!url) return "";
   if (url.startsWith("data:") || url.startsWith("/")) return url;
-  return `/api/proxy/image?url=${encodeURIComponent(directImg(url))}`;
+  let target = directImg(url);
+  if (sizeParam && /126\.net\//i.test(target)) {
+    if (/[?&]param=[^&]*/i.test(target)) {
+      target = target.replace(/([?&])param=[^&]*/i, `$1param=${sizeParam}`);
+    } else {
+      target += (target.includes("?") ? "&" : "?") + `param=${sizeParam}`;
+    }
+  }
+  return `/api/proxy/image?url=${encodeURIComponent(target)}`;
 }
 const fallbackCover = "data:image/svg+xml," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#595969"/><path fill="#e6e6ef" d="M16 11l13-3v17a4 3 0 1 1-2-2.6V14l-9 2v12a4 3 0 1 1-2-2.6Z"/></svg>');

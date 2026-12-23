@@ -9,7 +9,7 @@ function renderPlaylistCards(container, playlists, previous = 0) {
       (pl) => `
       <div class="pl-card" data-pl-id="${pl.id}" title="${escHtml(pl.name)}">
         <div class="pl-cover-wrap">
-          <img src="${proxyImg(pl.coverUrl)}" loading="lazy" decoding="async" alt="" />
+          <img src="${proxyImg(pl.coverUrl, "320y320")}" loading="lazy" decoding="async" alt="" />
           <span class="pl-play-badge"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg></span>
         </div>
         <div class="pl-name">${escHtml(pl.name)}</div>
@@ -208,7 +208,7 @@ function renderSidebarPlaylistItems(list) {
     .map(
       (pl) => `
       <button class="side-pl-btn ${pl.id === state.activePlaylistId ? "active" : ""}" data-pl-id="${pl.id}" title="${escHtml(pl.name)}">
-        <img src="${proxyImg(pl.coverUrl)}" loading="lazy" decoding="async" alt="" />
+        <img src="${proxyImg(pl.coverThumb || pl.coverUrl, "120y120")}" loading="lazy" decoding="async" alt="" />
         <span>${escHtml(pl.name)}</span>
       </button>`
     )

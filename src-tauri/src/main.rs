@@ -7,6 +7,7 @@ mod crypto;
 mod http_server;
 mod json_cache;
 mod netease;
+mod webview_mem;
 mod win32;
 
 use cache::{app_data_dir, app_root, CacheManager};
@@ -16,6 +17,7 @@ use netease::NeteaseClient;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use tauri::{Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use webview_mem::WebViewPowerState;
 use win32::{
     acquire_single_instance, apply_win11_dwm, shutdown_tray, spawn_tray_and_hotkeys,
     start_native_drag, update_tray_state, TrayEvent, APP_TITLE,
@@ -87,10 +89,16 @@ fn save_window_geom(win: &tauri::WebviewWindow, cache: &CacheManager) {
 
 // The HTTP server lives in this process. Let the webview finish the last
 // listening request before exiting, with a deadline even if the UI is hung.
-fn request_exit(win: &tauri::WebviewWindow, cache: &CacheManager, quitting: &AtomicBool) {
+fn request_exit(
+    win: &tauri::WebviewWindow,
+    cache: &CacheManager,
+    quitting: &AtomicBool,
+    power: &WebViewPowerState,
+) {
     if quitting.swap(true, Ordering::SeqCst) {
         return;
     }
+    power.resume_for_background_eval(win);
     save_window_geom(win, cache);
     let handle = win.app_handle().clone();
     let _ = win.eval("Promise.resolve(window.__finishListening?.()).finally(() => window.pywebview.api.force_exit())");
@@ -115,6 +123,7 @@ fn main() {
     let (tray_tx, tray_rx) = unbounded::<TrayEvent>();
 
     let srv_ctx = ServerCtx::new(cache.clone(), client, token.clone(), win_tx);
+    let srv_ctx_trim = srv_ctx.clone();
     let port = spawn_server(srv_ctx, 18765);
     let app_url: tauri::Url = format!("http://127.0.0.1:{}/?desktop=1", port)
         .parse()
@@ -151,9 +160,11 @@ fn main() {
                 .transparent(false)
                 .visible(true)
                 .data_directory(storage_dir)
+                .additional_browser_args(webview_mem::BROWSER_ARGS)
                 .initialization_script(&bridge_js);
 
             let win = builder.build()?;
+            let power = WebViewPowerState::spawn(win.clone(), move || srv_ctx_trim.trim_memory());
             if let (Some(x), Some(y)) = (init_x, init_y) {
                 if x > -1600 && x < 7680 && y > -1600 && y < 4320 {
                     let _ = win.set_position(PhysicalPosition::new(x, y));
@@ -170,20 +181,31 @@ fn main() {
                 apply_win11_dwm(hwnd.0 as isize, true);
             }
 
-            // Close interception (tray hide vs exit)
+            // Close interception (tray hide vs exit) & single-instance focus restore
             let win_ev = win.clone();
             let cache_ev = cache_close.clone();
             let fq_ev = fq_close.clone();
+            let power_ev = power.clone();
             win.on_window_event(move |event| {
-                if let WindowEvent::CloseRequested { api, .. } = event {
-                    api.prevent_close();
-                    if cache_ev.config().close_behavior == "tray" {
-                        save_window_geom(&win_ev, &cache_ev);
-                        let _ = win_ev.hide();
-                        let _ = win_ev.eval("window.__onAppVisibility?.(false)");
-                    } else {
-                        request_exit(&win_ev, &cache_ev, &fq_ev);
+                match event {
+                    WindowEvent::CloseRequested { api, .. } => {
+                        api.prevent_close();
+                        if cache_ev.config().close_behavior == "tray" {
+                            save_window_geom(&win_ev, &cache_ev);
+                            let _ = win_ev.hide();
+                            let _ = win_ev.eval("window.__onAppVisibility?.(false)");
+                            power_ev.on_hide_to_tray(&win_ev);
+                        } else {
+                            request_exit(&win_ev, &cache_ev, &fq_ev, &power_ev);
+                        }
                     }
+                    WindowEvent::Focused(true) => {
+                        if power_ev.is_hidden() || power_ev.is_suspended() {
+                            power_ev.on_show_window(&win_ev);
+                            let _ = win_ev.eval("window.__onAppVisibility?.(true)");
+                        }
+                    }
+                    _ => {}
                 }
             });
 
@@ -191,6 +213,7 @@ fn main() {
             let win_cmd = win.clone();
             let cache_cmd = cache_setup.clone();
             let fq_cmd = force_quit.clone();
+            let power_cmd = power.clone();
             let on_top_flag = Arc::new(AtomicBool::new(false));
             let handle_cmd = app.handle().clone();
             std::thread::Builder::new()
@@ -230,8 +253,9 @@ fn main() {
                                     save_window_geom(&win_cmd, &cache_cmd);
                                     let _ = win_cmd.hide();
                                     let _ = win_cmd.eval("window.__onAppVisibility?.(false)");
+                                    power_cmd.on_hide_to_tray(&win_cmd);
                                 } else {
-                                    request_exit(&win_cmd, &cache_cmd, &fq_cmd);
+                                    request_exit(&win_cmd, &cache_cmd, &fq_cmd, &power_cmd);
                                 }
                             }
                             WinCommand::ForceExit => {
@@ -240,7 +264,7 @@ fn main() {
                                     shutdown_tray();
                                     handle_cmd.exit(0);
                                 } else {
-                                    request_exit(&win_cmd, &cache_cmd, &fq_cmd);
+                                    request_exit(&win_cmd, &cache_cmd, &fq_cmd, &power_cmd);
                                 }
                             }
                             WinCommand::PickCacheDir { initial, reply } => {
@@ -254,6 +278,9 @@ fn main() {
                             WinCommand::UpdateTray { text, playing } => {
                                 let dir = cache_cmd.cache_dir().to_string_lossy().to_string();
                                 update_tray_state(&text, playing, &dir);
+                                if !playing && power_cmd.is_hidden() && !power_cmd.is_suspended() {
+                                    power_cmd.schedule_suspend();
+                                }
                             }
                         }
                     }
@@ -264,28 +291,42 @@ fn main() {
             let win_tr = win.clone();
             let cache_tr = cache_setup.clone();
             let fq_tr = force_quit.clone();
+            let power_tr = power.clone();
             std::thread::Builder::new()
                 .name("tray-events".into())
                 .spawn(move || {
                     while let Ok(ev) = tray_rx.recv() {
                         match ev {
                             TrayEvent::Show => {
+                                power_tr.on_show_window(&win_tr);
                                 let _ = win_tr.show();
                                 let _ = win_tr.unminimize();
                                 let _ = win_tr.set_focus();
                                 let _ = win_tr.eval("window.__onAppVisibility?.(true)");
                             }
                             TrayEvent::TogglePlay => {
+                                power_tr.resume_for_background_eval(&win_tr);
                                 let _ = win_tr.eval("window.__trayCmd?.('togglePlay')");
+                                if power_tr.is_hidden() {
+                                    power_tr.schedule_suspend();
+                                }
                             }
                             TrayEvent::Prev => {
+                                power_tr.resume_for_background_eval(&win_tr);
                                 let _ = win_tr.eval("window.__trayCmd?.('prev')");
+                                if power_tr.is_hidden() {
+                                    power_tr.schedule_suspend();
+                                }
                             }
                             TrayEvent::Next => {
+                                power_tr.resume_for_background_eval(&win_tr);
                                 let _ = win_tr.eval("window.__trayCmd?.('next')");
+                                if power_tr.is_hidden() {
+                                    power_tr.schedule_suspend();
+                                }
                             }
                             TrayEvent::Exit => {
-                                request_exit(&win_tr, &cache_tr, &fq_tr);
+                                request_exit(&win_tr, &cache_tr, &fq_tr, &power_tr);
                             }
                         }
                     }
@@ -296,11 +337,16 @@ fn main() {
             let (audio_ev_tx, audio_ev_rx) = crossbeam_channel::bounded::<()>(4);
             crate::audio::set_notifier(audio_ev_tx);
             let win_aud = win.clone();
+            let power_aud = power.clone();
             std::thread::Builder::new()
                 .name("audio-events".into())
                 .spawn(move || {
                     while audio_ev_rx.recv().is_ok() {
+                        power_aud.resume_for_background_eval(&win_aud);
                         let _ = win_aud.eval("window.__nativeAudioNotify?.()");
+                        if power_aud.is_hidden() {
+                            power_aud.schedule_suspend();
+                        }
                     }
                 })
                 .ok();

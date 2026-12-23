@@ -88,6 +88,6 @@ function renderComments() {
   el.commentCount.textContent = state.currentCommentsTotal ? `${state.currentCommentsTotal.toLocaleString()} 条评论` : "暂无评论";
   if (!list.length) { el.commentsList.innerHTML = `<div class="empty-state">播放网易云歌曲后显示热评。</div>`; return; }
   el.commentsList.innerHTML = list
-    .map((c) => `<div class="comment-card"><div class="comment-avatar">${c.avatar ? `<img src="${proxyImg(c.avatar)}" loading="lazy" decoding="async" alt="" />` : escHtml(c.user[0])}</div><div class="comment-body"><div class="comment-head"><span class="comment-user">${escHtml(c.user)}</span><span class="comment-time">${escHtml(c.time)} · ${c.likes} 赞</span></div><p class="comment-text">${escHtml(c.text)}</p></div></div>`)
+    .map((c) => `<div class="comment-card"><div class="comment-avatar">${c.avatar ? `<img src="${proxyImg(c.avatar, "120y120")}" loading="lazy" decoding="async" alt="" />` : escHtml(c.user[0])}</div><div class="comment-body"><div class="comment-head"><span class="comment-user">${escHtml(c.user)}</span><span class="comment-time">${escHtml(c.time)} · ${c.likes} 赞</span></div><p class="comment-text">${escHtml(c.text)}</p></div></div>`)
     .join("");
 }

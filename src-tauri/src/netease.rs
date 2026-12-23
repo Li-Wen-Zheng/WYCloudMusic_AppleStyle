@@ -120,14 +120,14 @@ impl NeteaseClient {
         let http = Client::builder()
             .no_proxy()
             .timeout(Duration::from_secs(12))
-            .pool_max_idle_per_host(12)
+            .pool_max_idle_per_host(4)
             .user_agent(UA_WEB)
             .build()
             .expect("http client");
         let proxy_http = Client::builder()
             .no_proxy()
             .timeout(Duration::from_secs(20))
-            .pool_max_idle_per_host(24)
+            .pool_max_idle_per_host(8)
             .user_agent(UA_WEB)
             .build()
             .expect("proxy http client");
@@ -137,8 +137,8 @@ impl NeteaseClient {
             proxy_http,
             cache,
             state: Arc::new(RwLock::new(State::default())),
-            lyrics: Arc::new(JsonCache::new(128, Duration::from_secs(30 * 86400))),
-            comments: Arc::new(JsonCache::new(48, Duration::from_secs(120))),
+            lyrics: Arc::new(JsonCache::new(48, Duration::from_secs(30 * 86400))),
+            comments: Arc::new(JsonCache::new(16, Duration::from_secs(120))),
             url_inflight: Arc::new(Mutex::new(HashMap::new())),
             pl_inflight: Arc::new(Mutex::new(HashMap::new())),
             dpapi_path: data_dir.join("session.dpapi"),
@@ -146,6 +146,17 @@ impl NeteaseClient {
         };
         me.load_session();
         me
+    }
+
+    /// Release rebuildable RAM caches when hidden in tray (session/cookies & disk caches remain intact).
+    pub fn trim_memory(&self) {
+        self.comments.clear();
+        let now = Instant::now();
+        let mut g = self.state.write();
+        g.pl_cache.clear();
+        g.pl_cache.shrink_to_fit();
+        g.url_cache.retain(|_, (expires, _)| *expires > now);
+        g.url_cache.shrink_to_fit();
     }
 
     fn default_cookies(map: &mut HashMap<String, String>) {
@@ -415,7 +426,10 @@ impl NeteaseClient {
                     let prof = json!({
                         "userId": p.get("userId").and_then(|v| v.as_i64()).unwrap_or(0),
                         "nickname": p.get("nickname").and_then(|v| v.as_str()).unwrap_or("网易云用户"),
-                        "avatarUrl": p.get("avatarUrl").and_then(|v| v.as_str()).unwrap_or("").replace("http://", "https://"),
+                        "avatarUrl": sized_netease_img(
+                            p.get("avatarUrl").and_then(|v| v.as_str()).unwrap_or(""),
+                            "120y120",
+                        ),
                         "signature": p.get("signature").and_then(|v| v.as_str()).unwrap_or(""),
                         "vipType": p.get("vipType").and_then(|v| v.as_i64()).unwrap_or(0),
                     });
@@ -1118,7 +1132,10 @@ impl NeteaseClient {
             json!({
                 "id": c.get("commentId").cloned().unwrap_or(json!(0)),
                 "user": u.get("nickname").and_then(|v| v.as_str()).unwrap_or("网易云乐迷"),
-                "avatar": u.get("avatarUrl").and_then(|v| v.as_str()).unwrap_or("").replace("http://", "https://"),
+                "avatar": sized_netease_img(
+                    u.get("avatarUrl").and_then(|v| v.as_str()).unwrap_or(""),
+                    "120y120",
+                ),
                 "time": c.get("timeStr").and_then(|v| v.as_str()).unwrap_or(""),
                 "likes": c.get("likedCount").and_then(|v| v.as_i64()).unwrap_or(0),
                 "liked": c.get("liked").and_then(|v| v.as_bool()).unwrap_or(false),
@@ -1228,13 +1245,26 @@ fn normalize_song(raw: &Value, liked: &HashSet<i64>) -> Value {
     })
 }
 
+fn sized_netease_img(raw: &str, param: &str) -> String {
+    let url = raw.trim().replace("http://", "https://");
+    if url.is_empty() {
+        return String::new();
+    }
+    if url.contains("param=") {
+        return url;
+    }
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{sep}param={param}")
+}
+
 fn normalize_playlist(raw: &Value) -> Value {
-    let cover = raw.get("coverImgUrl").or_else(|| raw.get("picUrl")).and_then(|v| v.as_str()).unwrap_or("").replace("http://", "https://");
+    let cover = raw.get("coverImgUrl").or_else(|| raw.get("picUrl")).and_then(|v| v.as_str()).unwrap_or("");
     json!({
         "id": raw.get("id").and_then(|v| v.as_i64()).unwrap_or(0),
         "name": raw.get("name").and_then(|v| v.as_str()).unwrap_or("未命名歌单"),
         "description": raw.get("description").and_then(|v| v.as_str()).unwrap_or("").trim(),
-        "coverUrl": if cover.is_empty() { String::new() } else { format!("{}?param=420y420", cover) },
+        "coverUrl": sized_netease_img(cover, "320y320"),
+        "coverThumb": sized_netease_img(cover, "120y120"),
         "trackCount": raw.get("trackCount").and_then(|v| v.as_i64()).unwrap_or(0),
         "playCount": raw.get("playCount").and_then(|v| v.as_i64()).unwrap_or(0),
         "creator": raw.pointer("/creator/nickname").and_then(|v| v.as_str()).unwrap_or(""),

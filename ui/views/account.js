@@ -32,8 +32,8 @@ function renderAccountUI() {
   if (state.account.loggedIn && state.account.profile) {
     const p = state.account.profile;
     el.accountName.textContent = p.nickname;
-    el.accountAvatar.innerHTML = p.avatarUrl ? `<img src="${proxyImg(p.avatarUrl)}" loading="lazy" decoding="async" alt="" />` : escHtml(p.nickname[0]);
-    el.modalProfileAvatar.src = proxyImg(p.avatarUrl);
+    el.accountAvatar.innerHTML = p.avatarUrl ? `<img src="${proxyImg(p.avatarUrl, "120y120")}" loading="lazy" decoding="async" alt="" />` : escHtml(p.nickname[0]);
+    el.modalProfileAvatar.src = proxyImg(p.avatarUrl, "120y120");
     el.modalProfileName.textContent = p.nickname;
     if (el.modalVipBadge) {
       el.modalVipBadge.textContent = p.vipType ? "黑胶 VIP" : "网易云账号";
