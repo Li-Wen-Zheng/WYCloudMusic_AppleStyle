@@ -1,6 +1,6 @@
 [package]
 name = "apple-netease-tauri"
-version = "2.1.0"
+version = "2.1.1"
 edition = "2021"
 description = "Apple Liquid Glass NetEase Cloud Music desktop client (Tauri v2 + Rust backend + system WebView2)"
 
