@@ -108,7 +108,7 @@ function showPlaylistDetail({ playlist: pl, songs = [], incomplete }) {
   if (typeof applyLikedOverrides === "function") applyLikedOverrides(songs);
   const host = el.playlistDetailWrap;
   host.innerHTML = `<div class="pl-detail-header">
-    <img class="pl-detail-cover" src="${proxyImg(pl.coverUrl)}" decoding="async" alt="">
+    <img class="pl-detail-cover" src="${proxyImg(pl.coverUrl, "320y320")}" decoding="async" alt="">
     <div class="pl-detail-meta"><h2>${escHtml(pl.name || "歌单")}</h2>
     <p>${escHtml(pl.creator || "网易云音乐")} · ${songs.length} 首${incomplete ? " · 部分曲目未加载" : ""}</p>
     ${pl.description ? `<p>${escHtml(pl.description)}</p>` : ""}

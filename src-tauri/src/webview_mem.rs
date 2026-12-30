@@ -30,6 +30,8 @@ pub const BROWSER_ARGS: &str = concat!(
     "--disable-sync ",
     "--disable-default-apps ",
     "--disable-domain-reliability ",
+    "--disable-extensions ",
+    "--disable-print-preview ",
     "--no-first-run ",
     "--disk-cache-size=16777216 ",
     "--media-cache-size=8388608 ",
@@ -46,6 +48,7 @@ struct TimerSlot {
 pub struct WebViewPowerState {
     hidden: AtomicBool,
     suspended: AtomicBool,
+    low_mem: AtomicBool,
     gen: AtomicU64,
     timer: Mutex<TimerSlot>,
     cv: Condvar,
@@ -60,6 +63,7 @@ impl WebViewPowerState {
         let state = Arc::new(Self {
             hidden: AtomicBool::new(false),
             suspended: AtomicBool::new(false),
+            low_mem: AtomicBool::new(false),
             gen: AtomicU64::new(0),
             timer: Mutex::new(TimerSlot { deadline: None }),
             cv: Condvar::new(),
@@ -78,6 +82,10 @@ impl WebViewPowerState {
 
     pub fn is_suspended(&self) -> bool {
         self.suspended.load(Ordering::SeqCst)
+    }
+
+    pub fn is_low_mem(&self) -> bool {
+        self.low_mem.load(Ordering::SeqCst)
     }
 
     /// Decide whether calling `TrySuspend` is safe right now without cutting off audio.
@@ -111,9 +119,19 @@ impl WebViewPowerState {
         self.cv.notify_one();
     }
 
+    /// Called when the window is minimized to the taskbar (reclaims idle browser & backend caches
+    /// without suspending or interrupting HTML5/WASAPI playback).
+    pub fn on_minimize(&self, win: &WebviewWindow) {
+        if !self.low_mem.swap(true, Ordering::SeqCst) {
+            Self::set_memory_target(win, true);
+        }
+        (self.trim_backend)();
+    }
+
     /// Called when the window is hidden to the system tray.
     pub fn on_hide_to_tray(&self, win: &WebviewWindow) {
         self.hidden.store(true, Ordering::SeqCst);
+        self.low_mem.store(true, Ordering::SeqCst);
         Self::set_memory_target(win, true);
         self.schedule_suspend();
     }
@@ -122,9 +140,10 @@ impl WebViewPowerState {
     pub fn on_show_window(&self, win: &WebviewWindow) {
         let was_hidden = self.hidden.swap(false, Ordering::SeqCst);
         let was_suspended = self.suspended.swap(false, Ordering::SeqCst);
+        let was_low = self.low_mem.swap(false, Ordering::SeqCst);
         self.gen.fetch_add(1, Ordering::SeqCst);
         self.timer.lock().deadline = None;
-        if !was_hidden && !was_suspended {
+        if !was_hidden && !was_suspended && !was_low {
             return;
         }
         let _ = win.with_webview(move |wv| unsafe {

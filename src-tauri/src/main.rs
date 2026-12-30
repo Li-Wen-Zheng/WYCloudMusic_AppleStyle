@@ -200,7 +200,7 @@ fn main() {
                         }
                     }
                     WindowEvent::Focused(true) => {
-                        if power_ev.is_hidden() || power_ev.is_suspended() {
+                        if power_ev.is_hidden() || power_ev.is_suspended() || power_ev.is_low_mem() {
                             power_ev.on_show_window(&win_ev);
                             let _ = win_ev.eval("window.__onAppVisibility?.(true)");
                         }
@@ -232,6 +232,7 @@ fn main() {
                             }
                             WinCommand::Minimize => {
                                 let _ = win_cmd.minimize();
+                                power_cmd.on_minimize(&win_cmd);
                             }
                             WinCommand::ToggleMaximize(reply) => {
                                 let is_max = win_cmd.is_maximized().unwrap_or(false);

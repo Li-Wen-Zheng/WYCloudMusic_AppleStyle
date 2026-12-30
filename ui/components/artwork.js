@@ -1,64 +1,254 @@
-// ---------- Cover Art & Palette Extraction ----------
-function drawProceduralCover(track) {
-  state.coverImage = null;
-  state.coverCanvasDirty = false;
-  state.vinylCanvasDirty = false;
-  const canvas = el.coverCanvas;
-  const W = canvas.width, H = canvas.height;
+// ---------- Cover Art, Dynamic Ambient Backdrop & Palette Extraction ----------
+const COVER_CANVAS_SIZE = 512;
+const VINYL_CANVAS_SIZE = 280;
+const COVER_CACHE_LIMIT = 24;
+
+function ensureCanvasSize(canvas, size) {
+  if (!canvas) return false;
+  if (canvas.width !== size || canvas.height !== size) {
+    canvas.width = size;
+    canvas.height = size;
+    return true;
+  }
+  return false;
+}
+
+function paintProceduralToCtx(ctx, W, H, track) {
   const pal = track.palette || ["#2c2422", "#5a423a", "#c87a5e", "#201e20"];
-  const bg = coverCtx.createLinearGradient(0, 0, W, H);
+  const bg = ctx.createLinearGradient(0, 0, W, H);
   bg.addColorStop(0, pal[0]);
   bg.addColorStop(0.55, pal[1]);
   bg.addColorStop(1, pal[3] || pal[2]);
-  coverCtx.fillStyle = bg;
-  coverCtx.fillRect(0, 0, W, H);
-  coverCtx.save();
-  coverCtx.textAlign = "center";
-  coverCtx.textBaseline = "middle";
-  coverCtx.fillStyle = "rgba(255,255,255,0.92)";
-  coverCtx.font = "700 44px -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  coverCtx.fillText(track.title.slice(0, 10), W * 0.5, H * 0.37);
-  coverCtx.fillStyle = "rgba(255,255,255,0.72)";
-  coverCtx.font = "500 22px -apple-system, 'PingFang SC', sans-serif";
-  coverCtx.fillText(track.artist.slice(0, 18), W * 0.5, H * 0.65);
-  coverCtx.restore();
-  if (state.immersiveOpen && settings.coverStyle === "vinyl") syncVinylLabelCanvas();
-  else state.vinylCanvasDirty = true;
-  // Fast 128x128 offscreen thumbnail encoding (25x cheaper than encoding 640x640!)
-  if (thumbCtx) {
-    thumbCtx.drawImage(canvas, 0, 0, 128, 128);
-    el.miniCover.src = thumbCanvas.toDataURL("image/jpeg", 0.62);
-  } else {
-    el.miniCover.src = canvas.toDataURL("image/jpeg", 0.62);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+  const scale = W / 640;
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "rgba(255,255,255,0.92)";
+  ctx.font = `700 ${Math.max(11, Math.round(44 * scale))}px -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif`;
+  ctx.fillText((track.title || "").slice(0, 10), W * 0.5, H * 0.37);
+  ctx.fillStyle = "rgba(255,255,255,0.72)";
+  ctx.font = `500 ${Math.max(8, Math.round(22 * scale))}px -apple-system, 'PingFang SC', sans-serif`;
+  ctx.fillText((track.artist || "").slice(0, 18), W * 0.5, H * 0.65);
+  ctx.restore();
+}
+
+function buildCoverAmbientDataUrl(source, palette) {
+  if (!bgSmallCtx || !bgAmbientCtx || !source) return "";
+  try {
+    const sw = bgSmallCanvas.width, sh = bgSmallCanvas.height;
+    bgSmallCtx.imageSmoothingEnabled = true;
+    bgSmallCtx.imageSmoothingQuality = "high";
+    const srcW = source.naturalWidth || source.width || sw;
+    const srcH = source.naturalHeight || source.height || sh;
+    if (!srcW || !srcH) return "";
+    // Center-crop square sample into 32x32 to strip noisy text/edges cleanly
+    const side = Math.min(srcW, srcH);
+    const sx = (srcW - side) * 0.5;
+    const sy = (srcH - side) * 0.5;
+    bgSmallCtx.drawImage(source, sx, sy, side, side, 0, 0, sw, sh);
+
+    const W = bgAmbientCanvas.width, H = bgAmbientCanvas.height;
+    const p0 = palette?.[0] || [26, 24, 30];
+    const p1 = palette?.[1] || [90, 72, 92];
+    const p2 = palette?.[2] || [64, 56, 86];
+    bgAmbientCtx.save();
+    bgAmbientCtx.globalAlpha = 1;
+    bgAmbientCtx.filter = "none";
+    bgAmbientCtx.fillStyle = `rgb(${p0[0]},${p0[1]},${p0[2]})`;
+    bgAmbientCtx.fillRect(0, 0, W, H);
+
+    // Pass 1: faithful album-cover color composition with soft edge bleed
+    try { bgAmbientCtx.filter = "blur(6.5px) saturate(1.58) contrast(1.12)"; } catch {}
+    bgAmbientCtx.drawImage(bgSmallCanvas, -14, -14, W + 28, H + 28);
+
+    // Pass 2: subtle diagonal zoomed cover swirl (Apple Music ambient depth)
+    bgAmbientCtx.globalAlpha = 0.36;
+    try { bgAmbientCtx.filter = "blur(11px) saturate(1.68)"; } catch {}
+    bgAmbientCtx.translate(W * 0.5, H * 0.5);
+    bgAmbientCtx.rotate(0.36);
+    bgAmbientCtx.scale(1.36, 1.36);
+    bgAmbientCtx.drawImage(bgSmallCanvas, -W * 0.5, -H * 0.5, W, H);
+    bgAmbientCtx.restore();
+
+    // Pass 3: dimensional cover-palette light & shadow wash for luminous frosted glass refraction
+    bgAmbientCtx.save();
+    bgAmbientCtx.filter = "none";
+    const g1 = bgAmbientCtx.createRadialGradient(W * 0.22, H * 0.2, 0, W * 0.22, H * 0.2, W * 0.72);
+    g1.addColorStop(0, `rgba(${p1[0]},${p1[1]},${p1[2]},0.30)`);
+    g1.addColorStop(1, "rgba(0,0,0,0)");
+    bgAmbientCtx.fillStyle = g1;
+    bgAmbientCtx.fillRect(0, 0, W, H);
+
+    const g2 = bgAmbientCtx.createRadialGradient(W * 0.8, H * 0.82, 0, W * 0.8, H * 0.82, W * 0.72);
+    g2.addColorStop(0, `rgba(${p2[0]},${p2[1]},${p2[2]},0.26)`);
+    g2.addColorStop(1, "rgba(0,0,0,0)");
+    bgAmbientCtx.fillStyle = g2;
+    bgAmbientCtx.fillRect(0, 0, W, H);
+
+    const g3 = bgAmbientCtx.createRadialGradient(W * 0.86, H * 0.14, 0, W * 0.86, H * 0.14, W * 0.65);
+    g3.addColorStop(0, `rgba(${p0[0]},${p0[1]},${p0[2]},0.34)`);
+    g3.addColorStop(1, "rgba(0,0,0,0)");
+    bgAmbientCtx.fillStyle = g3;
+    bgAmbientCtx.fillRect(0, 0, W, H);
+    bgAmbientCtx.restore();
+
+    return bgAmbientCanvas.toDataURL("image/jpeg", 0.78);
+  } catch {
+    return "";
   }
-  if (Array.isArray(track.palette) && track.palette.length >= 4) {
-    state.targetPalette = track.palette.map(hexToRgb);
-    if (track.glowColor) {
-      el.artworkGlow.style.background = "";
-      document.documentElement.style.setProperty("--accent-glow", track.glowColor);
+}
+
+function applyCoverAmbientLayer(ambientUrl) {
+  if (!el.bgLayerA || !el.bgLayerB) return;
+  if (!ambientUrl) {
+    state.bgCurrentUrl = "";
+    el.bgLayerA.classList.remove("is-active");
+    el.bgLayerB.classList.remove("is-active");
+    el.bgLayerA.style.backgroundImage = "";
+    el.bgLayerB.style.backgroundImage = "";
+    return;
+  }
+  if (ambientUrl === state.bgCurrentUrl) return;
+  state.bgCurrentUrl = ambientUrl;
+  const nextSlot = state.bgActiveSlot === 0 ? 1 : 0;
+  const incoming = nextSlot === 0 ? el.bgLayerA : el.bgLayerB;
+  const outgoing = nextSlot === 0 ? el.bgLayerB : el.bgLayerA;
+  incoming.style.backgroundImage = `url("${ambientUrl}")`;
+  incoming.classList.add("is-active");
+  outgoing.classList.remove("is-active");
+  state.bgActiveSlot = nextSlot;
+}
+
+function drawProceduralCover(track) {
+  state.coverImage = null;
+  state.coverHiResUrl = "";
+  state.coverHiResLoaded = false;
+  state.coverCanvasDirty = !state.immersiveOpen;
+  state.vinylCanvasDirty = true;
+  if (state.immersiveOpen) {
+    ensureCanvasSize(el.coverCanvas, COVER_CANVAS_SIZE);
+    paintProceduralToCtx(coverCtx, COVER_CANVAS_SIZE, COVER_CANVAS_SIZE, track);
+    if (settings.coverStyle === "vinyl") {
+      ensureCanvasSize(el.vinylLabelCanvas, VINYL_CANVAS_SIZE);
+      syncVinylLabelCanvas();
+      state.vinylCanvasDirty = false;
     }
-    updateLyricGlowVars();
   }
+  if (thumbCtx) {
+    paintProceduralToCtx(thumbCtx, thumbCanvas.width, thumbCanvas.height, track);
+    el.miniCover.src = thumbCanvas.toDataURL("image/jpeg", 0.65);
+  } else if (state.immersiveOpen) {
+    el.miniCover.src = el.coverCanvas.toDataURL("image/jpeg", 0.65);
+  }
+  const rgbPalette = Array.isArray(track.palette) && track.palette.length >= 4
+    ? track.palette.map(hexToRgb)
+    : [[32, 28, 30], [72, 54, 48], [136, 86, 68], [34, 30, 44]];
+  state.targetPalette = rgbPalette;
+  state.coverAvgLum = Math.round(
+    (rgbPalette[1][0] * 0.299 + rgbPalette[1][1] * 0.587 + rgbPalette[1][2] * 0.114) * 0.65 +
+    (rgbPalette[0][0] * 0.299 + rgbPalette[0][1] * 0.587 + rgbPalette[0][2] * 0.114) * 0.35
+  );
+  if (track.glowColor) {
+    el.artworkGlow.style.background = "";
+    document.documentElement.style.setProperty("--accent-glow", track.glowColor);
+  }
+  const ambSource = thumbCtx ? thumbCanvas : el.coverCanvas;
+  applyCoverAmbientLayer(buildCoverAmbientDataUrl(ambSource, rgbPalette));
+  updateLyricGlowVars();
   state.paletteConverged = false;
   state.cachedBgTintKey = "";
-  wakeLoop();
+  renderBackground(performance.now(), true);
+}
+
+function drawImageCoverFit(img) {
+  ensureCanvasSize(el.coverCanvas, COVER_CANVAS_SIZE);
+  const W = el.coverCanvas.width, H = el.coverCanvas.height;
+  const s = Math.max(W / img.width, H / img.height);
+  const dw = img.width * s, dh = img.height * s;
+  coverCtx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+}
+
+function releaseImmersiveCanvases() {
+  if (state.immersiveOpen) return;
+  if (state.pendingHiResImg) {
+    state.pendingHiResImg.onload = null;
+    state.pendingHiResImg.onerror = null;
+    state.pendingHiResImg = null;
+  }
+  state.coverImage = null;
+  state.coverCanvasDirty = true;
+  state.vinylCanvasDirty = true;
+  state.coverHiResLoaded = false;
+  if (el.coverCanvas && (el.coverCanvas.width > 1 || el.coverCanvas.height > 1)) {
+    el.coverCanvas.width = 1;
+    el.coverCanvas.height = 1;
+  }
+  if (el.vinylLabelCanvas && (el.vinylLabelCanvas.width > 1 || el.vinylLabelCanvas.height > 1)) {
+    el.vinylLabelCanvas.width = 1;
+    el.vinylLabelCanvas.height = 1;
+  }
 }
 
 function syncCoverCanvases() {
   if (!state.immersiveOpen) return;
-  if (state.coverCanvasDirty && state.coverImage) {
-    const img = state.coverImage;
-    const W = el.coverCanvas.width, H = el.coverCanvas.height;
-    const s = Math.max(W / img.width, H / img.height);
-    const dw = img.width * s, dh = img.height * s;
-    coverCtx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    state.coverCanvasDirty = false;
-    state.vinylCanvasDirty = true;
+  const track = currentTrack();
+  if (!track) return;
+  if (state.coverCanvasDirty) {
+    if (state.coverImage && state.coverImage.naturalWidth > 0) {
+      drawImageCoverFit(state.coverImage);
+      state.coverCanvasDirty = false;
+      state.vinylCanvasDirty = true;
+      if (state.coverHiResLoaded || !state.coverHiResUrl) state.coverImage = null;
+    } else if (!track.coverUrl) {
+      ensureCanvasSize(el.coverCanvas, COVER_CANVAS_SIZE);
+      paintProceduralToCtx(coverCtx, COVER_CANVAS_SIZE, COVER_CANVAS_SIZE, track);
+      state.coverCanvasDirty = false;
+      state.vinylCanvasDirty = true;
+    } else if (el.miniCover && el.miniCover.getAttribute("src") === state.coverThumbUrl && el.miniCover.complete && el.miniCover.naturalWidth > 0) {
+      // Zero-flash preview from already-decoded dock thumbnail while hi-res loads
+      drawImageCoverFit(el.miniCover);
+      state.coverCanvasDirty = false;
+      state.vinylCanvasDirty = true;
+    }
   }
-  if (state.vinylCanvasDirty && settings.coverStyle === "vinyl") {
+  if (state.coverHiResUrl && !state.coverHiResLoaded && !state.pendingHiResImg) {
+    const targetUrl = state.coverHiResUrl;
+    const hiImg = new Image();
+    hiImg.crossOrigin = "anonymous";
+    state.pendingHiResImg = hiImg;
+    hiImg.onload = () => {
+      if (state.pendingHiResImg === hiImg) state.pendingHiResImg = null;
+      if (track !== currentTrack() || !state.immersiveOpen) return;
+      drawImageCoverFit(hiImg);
+      state.coverHiResLoaded = true;
+      state.coverCanvasDirty = false;
+      state.coverImage = null;
+      if (settings.coverStyle === "vinyl") {
+        ensureCanvasSize(el.vinylLabelCanvas, VINYL_CANVAS_SIZE);
+        syncVinylLabelCanvas();
+        state.vinylCanvasDirty = false;
+      } else {
+        state.vinylCanvasDirty = true;
+      }
+    };
+    hiImg.onerror = () => {
+      if (state.pendingHiResImg === hiImg) state.pendingHiResImg = null;
+      state.coverHiResLoaded = true;
+    };
+    hiImg.src = targetUrl;
+  }
+  if (state.vinylCanvasDirty && settings.coverStyle === "vinyl" && el.coverCanvas.width > 1) {
+    ensureCanvasSize(el.vinylLabelCanvas, VINYL_CANVAS_SIZE);
     syncVinylLabelCanvas();
     state.vinylCanvasDirty = false;
   }
+}
+
+function rgbDist(a, b) {
+  const dr = a.r - b.r, dg = a.g - b.g, db = a.b - b.b;
+  return Math.sqrt(dr * dr + dg * dg + db * db);
 }
 
 function extractPalette(img) {
@@ -66,19 +256,38 @@ function extractPalette(img) {
     paletteCtx.drawImage(img, 0, 0, 18, 18);
     const data = paletteCtx.getImageData(0, 0, 18, 18).data;
     const list = [];
-    for (let i = 0; i < data.length; i += 16) {
+    let lumSum = 0;
+    let totalCount = 0;
+    for (let i = 0; i < data.length; i += 4) {
       const r = data[i], g = data[i + 1], b = data[i + 2];
       const max = Math.max(r, g, b), min = Math.min(r, g, b);
       const sat = max ? (max - min) / max : 0;
-      const lum = (r + g + b) / 3;
-      if (lum > 24 && lum < 230) list.push({ r, g, b, score: sat * 1.4 + 0.5 });
+      const lum = r * 0.299 + g * 0.587 + b * 0.114;
+      lumSum += lum;
+      totalCount++;
+      if (lum > 18 && lum < 238) {
+        const midWeight = 1 - Math.min(1, Math.abs(lum - 132) / 145);
+        list.push({ r, g, b, lum, score: sat * 1.65 + midWeight * 0.65 });
+      }
     }
+    const avgLum = totalCount ? Math.round(lumSum / totalCount) : 90;
     list.sort((a, b) => b.score - a.score);
-    const p1 = list[0] || { r: 68, g: 52, b: 48 };
-    const p2 = list[Math.floor(list.length * 0.35)] || { r: 132, g: 82, b: 68 };
-    const p3 = list[Math.floor(list.length * 0.7)] || { r: 44, g: 40, b: 56 };
-    const base = [Math.max(18, Math.round(p1.r * 0.24)), Math.max(16, Math.round(p1.g * 0.22)), Math.max(18, Math.round(p1.b * 0.24))];
-    return { palette: [base, [p1.r, p1.g, p1.b], [p2.r, p2.g, p2.b], [p3.r, p3.g, p3.b]], glow: `rgba(${p1.r},${p1.g},${p1.b},0.55)` };
+    const p1 = list[0] || { r: 74, g: 60, b: 64 };
+    const p2 = list.find((c) => rgbDist(c, p1) >= 68)
+      || list.find((c) => rgbDist(c, p1) >= 36)
+      || list[Math.floor(list.length * 0.35)]
+      || { r: 132, g: 82, b: 68 };
+    const p3 = list.find((c) => rgbDist(c, p1) >= 56 && rgbDist(c, p2) >= 56)
+      || list[Math.floor(list.length * 0.7)]
+      || { r: 44, g: 40, b: 56 };
+    const base = [
+      clamp(Math.round((p1.r * 0.55 + p3.r * 0.45) * 0.25), 16, 54),
+      clamp(Math.round((p1.g * 0.55 + p3.g * 0.45) * 0.24), 15, 50),
+      clamp(Math.round((p1.b * 0.55 + p3.b * 0.45) * 0.27), 18, 58),
+    ];
+    const palette = [base, [p1.r, p1.g, p1.b], [p2.r, p2.g, p2.b], [p3.r, p3.g, p3.b]];
+    const ambientUrl = buildCoverAmbientDataUrl(img, palette);
+    return { palette, glow: `rgba(${p1.r},${p1.g},${p1.b},0.58)`, avgLum, ambientUrl };
   } catch {
     return null;
   }
@@ -255,13 +464,15 @@ function updateLyricGlowVars() {
 
 function applyCoverPalette(track, ex) {
   state.targetPalette = ex.palette;
+  state.coverAvgLum = typeof ex.avgLum === "number" ? ex.avgLum : 90;
   state.paletteConverged = false;
   state.cachedBgTintKey = "";
   el.artworkGlow.style.background = "";
   document.documentElement.style.setProperty("--accent-glow", ex.glow);
   track.glowColor = ex.glow;
+  if (ex.ambientUrl) applyCoverAmbientLayer(ex.ambientUrl);
   updateLyricGlowVars();
-  wakeLoop();
+  renderBackground(performance.now(), true);
 }
 
 function loadCoverArtwork(track) {
@@ -270,38 +481,64 @@ function loadCoverArtwork(track) {
     state.pendingCoverImg.onerror = null;
     state.pendingCoverImg = null;
   }
+  if (state.pendingHiResImg) {
+    state.pendingHiResImg.onload = null;
+    state.pendingHiResImg.onerror = null;
+    state.pendingHiResImg = null;
+  }
   if (!track.coverUrl) {
     drawProceduralCover(track);
     return;
   }
-  // Single disk-cached cover request shared across dock, coverCanvas, vinyl & MediaSession!
-  const cachedCoverUrl = proxyImg(track.coverUrl);
-  el.miniCover.src = cachedCoverUrl;
+  // Two-stage low-memory loading:
+  // 1) Immediate 160x160 thumb for dock, palette & 112x112 ambient backdrop (16x smaller RAM!)
+  // 2) Lazy 640x640 hi-res cover ONLY when immersive overlay is actually open!
+  const thumbUrl = proxyImg(track.coverThumb || track.coverUrl, "160y160");
+  const hiResUrl = proxyImg(track.coverUrl);
+  state.coverImage = null;
+  state.coverThumbUrl = thumbUrl;
+  state.coverHiResUrl = hiResUrl;
+  state.coverHiResLoaded = false;
+  state.coverCanvasDirty = true;
+  state.vinylCanvasDirty = true;
+  el.miniCover.src = thumbUrl;
+
+  const cached = coverPaletteCache.get(track.coverUrl);
+  if (cached) {
+    // Refresh LRU order & apply immediately with ZERO image decode when immersive is closed
+    coverPaletteCache.delete(track.coverUrl);
+    coverPaletteCache.set(track.coverUrl, cached);
+    applyCoverPalette(track, cached);
+    if (state.immersiveOpen) syncCoverCanvases();
+    return;
+  }
+
   const img = new Image();
   img.crossOrigin = "anonymous";
   state.pendingCoverImg = img;
   img.onload = () => {
     if (state.pendingCoverImg === img) state.pendingCoverImg = null;
     if (track !== currentTrack()) return; // Race guard on rapid skipping
-    state.coverImage = img;
-    state.coverCanvasDirty = true;
-    state.vinylCanvasDirty = true;
-    if (state.immersiveOpen) syncCoverCanvases();
-    let ex = coverPaletteCache.get(track.coverUrl);
-    if (!ex) {
-      ex = extractPalette(img);
-      if (ex) {
-        if (coverPaletteCache.size >= 50) coverPaletteCache.delete(coverPaletteCache.keys().next().value);
-        coverPaletteCache.set(track.coverUrl, ex);
+    const ex = extractPalette(img);
+    if (ex) {
+      if (coverPaletteCache.size >= COVER_CACHE_LIMIT) {
+        coverPaletteCache.delete(coverPaletteCache.keys().next().value);
       }
+      coverPaletteCache.set(track.coverUrl, ex);
+      applyCoverPalette(track, ex);
     }
-    if (ex) applyCoverPalette(track, ex);
+    if (state.immersiveOpen) {
+      state.coverImage = img;
+      state.coverCanvasDirty = true;
+      state.vinylCanvasDirty = true;
+      syncCoverCanvases();
+    }
   };
   img.onerror = () => {
     if (state.pendingCoverImg === img) state.pendingCoverImg = null;
     if (track === currentTrack()) drawProceduralCover(track);
   };
-  img.src = cachedCoverUrl;
+  img.src = thumbUrl;
 }
 
 // A capsule's normals point away from its centre line. Sample back towards
@@ -338,6 +575,13 @@ function syncPlayLens() {
     clearTimeout(glassTimer);
     glassObserver?.disconnect();
     glassObserver = null;
+    const button = el.homeRoamBtn?.querySelector(".feature-play");
+    const image = document.querySelector("#playLens feImage");
+    if (button) button.style.removeProperty("--lens");
+    if (image) {
+      image.removeAttribute("href");
+      delete image.dataset.size;
+    }
     return;
   }
   if (glassObserver || !window.ResizeObserver || !CSS.supports("backdrop-filter", "url(#playLens)")) return;
@@ -357,31 +601,29 @@ function syncPlayLens() {
   glassObserver.observe(button);
 }
 
-// ---------- Pure-GPU CSS Ambient Fluid Palette Updater (0 canvas draws, 0Hz once converged!) ----------
+// ---------- Single-Shot Pure-GPU Cover Ambient Palette Updater (0Hz once applied!) ----------
 function renderBackground(nowMs, force = false) {
   if (!force && state.paletteConverged) return;
-  if (!force && nowMs - state.lastBgDrawMs < 40) return;
   state.lastBgDrawMs = nowMs;
 
-  let maxDiff = 0;
+  // Snap currentPalette directly — visual crossfade is handled on the GPU compositor by .bg-ambient-layer opacity!
   for (let i = 0; i < 4; i++) {
     const cur = state.currentPalette[i];
     const tgt = state.targetPalette[i];
-    for (let c = 0; c < 3; c++) {
-      const diff = tgt[c] - cur[c];
-      const ad = diff < 0 ? -diff : diff;
-      if (ad > maxDiff) maxDiff = ad;
-      cur[c] = ad < 0.35 ? tgt[c] : cur[c] + diff * 0.14;
-    }
+    cur[0] = tgt[0];
+    cur[1] = tgt[1];
+    cur[2] = tgt[2];
   }
-  state.paletteConverged = maxDiff < 0.35;
+  state.paletteConverged = true;
 
   const theme = settings.theme;
-  const bri = theme === "light" ? 1.38 : (theme === "glass" ? settings.bgBrightness * 1.15 : settings.bgBrightness);
-  const tintKey = `${theme}|${bri.toFixed(2)}|${state.paletteConverged ? 1 : 0}`;
-  if (state.paletteConverged && state.cachedBgTintKey === tintKey && !force) return;
+  const bgBri = clamp(Number(settings.bgBrightness) || 1, 0.5, 1.35);
+  const avgLum = clamp(state.coverAvgLum || 90, 0, 255);
+  const tintKey = `${theme}|${bgBri.toFixed(2)}|${avgLum}|${state.currentPalette[0].join(",")}|${state.currentPalette[1].join(",")}`;
+  if (state.cachedBgTintKey === tintKey && !force) return;
 
-  const sat = theme === "light" ? 0.95 : (theme === "glass" ? 1.55 : 1.25);
+  const bri = theme === "light" ? 1.34 : (theme === "glass" ? bgBri * 1.12 : bgBri);
+  const sat = theme === "light" ? 0.92 : (theme === "glass" ? 1.48 : 1.22);
   const tint = (rgb) => {
     const luma = rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114;
     const r = Math.min(255, Math.max(0, Math.round((luma + (rgb[0] - luma) * sat) * bri)));
@@ -393,7 +635,25 @@ function renderBackground(nowMs, force = false) {
   const c1 = tint(state.currentPalette[1]);
   const c2 = tint(state.currentPalette[2]);
   const c3 = tint(state.currentPalette[3]);
-  // Scope background palette tokens to .bg-stage (contain: strict) so 25Hz fades only recalc 2 nodes!
+
+  // Adaptive cover visibility & contrast scrim (keeps white text razor-sharp even on bright white covers!)
+  const brightPenalty = avgLum > 132 ? clamp((avgLum - 132) / 118, 0, 1) : 0;
+  let coverOpacity, centerScrim, scrimAlpha;
+  if (theme === "light") {
+    coverOpacity = clamp(0.36 * bgBri, 0.16, 0.56);
+    centerScrim = 0;
+    scrimAlpha = clamp(0.68 - (bgBri - 1) * 0.18, 0.46, 0.8);
+  } else if (theme === "glass") {
+    coverOpacity = clamp(0.92 * bgBri - brightPenalty * 0.34, 0.36, 1.0);
+    centerScrim = clamp(0.1 - (bgBri - 1) * 0.12 + brightPenalty * 0.48, 0.04, 0.62);
+    scrimAlpha = clamp(0.38 - (bgBri - 1) * 0.2 + brightPenalty * 0.38, 0.18, 0.78);
+  } else {
+    coverOpacity = clamp(0.66 * bgBri - brightPenalty * 0.28, 0.24, 0.86);
+    centerScrim = clamp(0.12 - (bgBri - 1) * 0.12 + brightPenalty * 0.42, 0.06, 0.6);
+    scrimAlpha = clamp(0.56 - (bgBri - 1) * 0.18 + brightPenalty * 0.28, 0.34, 0.82);
+  }
+
+  // Scope background palette tokens to .bg-stage (contain: strict)
   const bgStyle = el.bgStage?.style || document.documentElement.style;
   bgStyle.setProperty("--bg-c0", `rgb(${c0})`);
   bgStyle.setProperty("--bg-c1", `rgba(${c1}, 0.82)`);
@@ -402,10 +662,31 @@ function renderBackground(nowMs, force = false) {
   bgStyle.setProperty("--bg-c1-soft", `rgba(${c1}, 0.28)`);
   bgStyle.setProperty("--bg-c2-soft", `rgba(${c2}, 0.26)`);
   bgStyle.setProperty("--bg-c3-soft", `rgba(${c3}, 0.24)`);
-  if (state.paletteConverged) {
-    state.cachedBgTintKey = tintKey;
-    state.cachedBgTint = [c0, c1, c2, c3];
-  }
+  bgStyle.setProperty("--bg-cover-opacity", coverOpacity.toFixed(3));
+  bgStyle.setProperty("--bg-center-scrim", centerScrim.toFixed(3));
+  bgStyle.setProperty("--bg-scrim-alpha", scrimAlpha.toFixed(3));
+
+  // Harmonize frosted glass surfaces (sidebar, dock, dropdowns, rim glow) with the album cover
+  const rootStyle = document.documentElement.style;
+  const b0 = state.currentPalette[0];
+  const p1 = state.currentPalette[1];
+  const glassTint = [
+    clamp(Math.round(b0[0] * 0.72 + p1[0] * 0.18), 16, 62),
+    clamp(Math.round(b0[1] * 0.72 + p1[1] * 0.18), 16, 58),
+    clamp(Math.round(b0[2] * 0.72 + p1[2] * 0.18), 18, 66),
+  ];
+  const maxP = Math.max(p1[0], p1[1], p1[2], 1);
+  const glowBoost = Math.min(1.35, 235 / maxP);
+  const glassGlow = [
+    clamp(Math.round(p1[0] * glowBoost), 90, 255),
+    clamp(Math.round(p1[1] * glowBoost), 90, 255),
+    clamp(Math.round(p1[2] * glowBoost), 90, 255),
+  ];
+  rootStyle.setProperty("--cover-tint-rgb", glassTint.join(", "));
+  rootStyle.setProperty("--cover-glow-rgb", glassGlow.join(", "));
+
+  state.cachedBgTintKey = tintKey;
+  state.cachedBgTint = [c0, c1, c2, c3];
 }
 
 function renderVisualizer(nowMs) {

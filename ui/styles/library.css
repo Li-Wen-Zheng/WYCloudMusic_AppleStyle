@@ -1,13 +1,16 @@
 /* Edge-to-edge sidebar shared by all themes */
 .sidebar {
+  grid-column: 1;
+  grid-row: 1;
   display: flex;
   flex-direction: column;
-  padding: 18px 14px 14px;
+  padding: 18px 14px 10px;
   background: var(--sidebar-bg);
+  border-right: 1px solid var(--sidebar-border, rgba(255, 255, 255, 0.08));
   min-height: 0;
   overflow: hidden;
   contain: layout style;
-  transition: background 0.45s ease, opacity 0.22s ease;
+  transition: background 0.45s ease, border-color 0.4s ease, opacity 0.22s ease;
 }
 
 .sidebar-brand {
@@ -136,7 +139,8 @@
 
 .sidebar-footer {
   margin-top: 8px;
-  padding-top: 9px;
+  padding-top: 10px;
+  border-top: 1px solid var(--sidebar-border, rgba(255, 255, 255, 0.08));
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -200,6 +204,8 @@
 
 /* Right Main Pane */
 .main-area {
+  grid-column: 2;
+  grid-row: 1;
   --page-inset: clamp(20px, 2.85vw, 44px);
   position: relative;
   display: flex;
@@ -262,6 +268,7 @@
 .browse-scroll {
   flex: 1;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 4px var(--page-inset) 24px;
   contain: layout style;
   scrollbar-width: thin;

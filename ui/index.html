@@ -31,9 +31,10 @@
       </filter>
     </defs>
   </svg>
-  <!-- Pure GPU CSS radial-gradient ambient background (0 canvas draws, 0 texture uploads!) -->
+  <!-- Pure GPU cover-art ambient backdrop (pre-blurred 112x112 crossfade, 0Hz idle!) -->
   <div class="bg-stage" aria-hidden="true">
-    <div class="bg-ambient-layer bg-layer-a"></div>
+    <div class="bg-mesh-fallback"></div>
+    <div class="bg-ambient-layer bg-layer-a is-active"></div>
     <div class="bg-ambient-layer bg-layer-b"></div>
     <div class="bg-vignette"></div>
     <div class="bg-noise"></div>
@@ -257,70 +258,70 @@
           </div>
         </section>
       </div>
+    </div>
 
-      <!-- Bottom player -->
-      <div class="dock-player" id="dockPlayer">
-        <div class="dock-left" id="dockOpenPlayerBtn" title="打开沉浸歌词 (L)">
-          <div class="dock-cover-wrap">
-            <img class="dock-cover" id="miniCover" alt="" src="" decoding="async" />
-            <span class="dock-cover-hint" aria-hidden="true">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-            </span>
-          </div>
-          <div class="dock-meta">
-            <div class="dock-title" id="miniTitle">城市晚风</div>
-            <div class="dock-artist" id="miniArtist">晚风电台</div>
-          </div>
+    <!-- Full-width edge-to-edge bottom player -->
+    <div class="dock-player" id="dockPlayer">
+      <div class="dock-left" id="dockOpenPlayerBtn" title="打开沉浸歌词 (L)">
+        <div class="dock-cover-wrap">
+          <img class="dock-cover" id="miniCover" alt="" src="" decoding="async" />
+          <span class="dock-cover-hint" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </span>
         </div>
-
-        <div class="dock-center">
-          <div class="dock-btns">
-            <button class="dock-ctrl sub" id="miniShuffleBtn" title="随机播放">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
-            </button>
-            <button class="dock-ctrl" id="miniPrevBtn" title="上一首 (Ctrl+←)">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M11 12L20 6v12l-9-6zM4 6h2.2v12H4V6z"/></svg>
-            </button>
-            <button class="dock-ctrl dock-play" id="miniPlayBtn" title="播放 / 暂停 (Space)">
-              <svg id="miniIconPlay" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="margin-left:1.5px;"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg>
-              <svg id="miniIconPause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="display:none;"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg>
-            </button>
-            <button class="dock-ctrl" id="miniNextBtn" title="下一首 (Ctrl+→)">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M13 12L4 6v12l9-6zm4.8-6H20v12h-2.2V6z"/></svg>
-            </button>
-            <button class="dock-ctrl sub" id="miniRepeatBtn" title="循环播放">
-              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-            </button>
-          </div>
-          <div class="dock-progress">
-            <span class="dock-time" id="miniCurTime">0:00</span>
-            <div class="dock-track" id="miniProgressTrack" role="slider" aria-label="播放进度">
-              <div class="dock-track-rail"><div class="dock-fill" id="miniProgressFill"></div></div>
-              <span class="dock-knob" id="dockProgressKnob"></span>
-            </div>
-            <span class="dock-time" id="miniDurTime">0:00</span>
-          </div>
+        <div class="dock-meta">
+          <div class="dock-title" id="miniTitle">城市晚风</div>
+          <div class="dock-artist" id="miniArtist">晚风电台</div>
         </div>
+      </div>
 
-        <div class="dock-right">
-          <button class="dock-ctrl dock-heart" id="miniHeartBtn" title="红心收藏">
-            <svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+      <div class="dock-center">
+        <div class="dock-btns">
+          <button class="dock-ctrl sub" id="miniShuffleBtn" title="随机播放">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
           </button>
-          <button class="dock-ctrl dock-lyric-txt" id="miniLyricsBtn" title="沉浸歌词 (L)">词</button>
-          <button class="dock-ctrl" id="miniCommentsBtn" title="查看热评">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <button class="dock-ctrl" id="miniPrevBtn" title="上一首 (Ctrl+←)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M11 12L20 6v12l-9-6zM4 6h2.2v12H4V6z"/></svg>
           </button>
-          <button class="dock-ctrl" id="miniQueueBtn" title="播放队列">
-            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
+          <button class="dock-ctrl dock-play" id="miniPlayBtn" title="播放 / 暂停 (Space)">
+            <svg id="miniIconPlay" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="margin-left:1.5px;"><path d="M8 5.5v13l10.5-6.5L8 5.5z"/></svg>
+            <svg id="miniIconPause" viewBox="0 0 24 24" width="16" height="16" fill="currentColor" style="display:none;"><rect x="6.5" y="5" width="4" height="14" rx="1.4"/><rect x="13.5" y="5" width="4" height="14" rx="1.4"/></svg>
           </button>
-          <div class="dock-vol">
-            <button class="dock-ctrl vol-toggle-btn" id="dockMuteBtn" title="静音 (M)">
-              <svg class="vol-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
-              <svg class="vol-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none"/><line x1="16" y1="9" x2="21" y2="15"/><line x1="21" y1="9" x2="16" y2="15"/></svg>
-            </button>
-            <div class="dock-vol-track" id="dockVolTrack" role="slider" aria-label="音量">
-              <div class="dock-track-rail"><div class="dock-vol-fill" id="dockVolFill"></div></div>
-            </div>
+          <button class="dock-ctrl" id="miniNextBtn" title="下一首 (Ctrl+→)">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M13 12L4 6v12l9-6zm4.8-6H20v12h-2.2V6z"/></svg>
+          </button>
+          <button class="dock-ctrl sub" id="miniRepeatBtn" title="循环播放">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+        </div>
+        <div class="dock-progress">
+          <span class="dock-time" id="miniCurTime">0:00</span>
+          <div class="dock-track" id="miniProgressTrack" role="slider" aria-label="播放进度">
+            <div class="dock-track-rail"><div class="dock-fill" id="miniProgressFill"></div></div>
+            <span class="dock-knob" id="dockProgressKnob"></span>
+          </div>
+          <span class="dock-time" id="miniDurTime">0:00</span>
+        </div>
+      </div>
+
+      <div class="dock-right">
+        <button class="dock-ctrl dock-heart" id="miniHeartBtn" title="红心收藏">
+          <svg viewBox="0 0 24 24" width="15" height="15"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>
+        </button>
+        <button class="dock-ctrl dock-lyric-txt" id="miniLyricsBtn" title="沉浸歌词 (L)">词</button>
+        <button class="dock-ctrl" id="miniCommentsBtn" title="查看热评">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </button>
+        <button class="dock-ctrl" id="miniQueueBtn" title="播放队列">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg>
+        </button>
+        <div class="dock-vol">
+          <button class="dock-ctrl vol-toggle-btn" id="dockMuteBtn" title="静音 (M)">
+            <svg class="vol-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+            <svg class="vol-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor" stroke="none"/><line x1="16" y1="9" x2="21" y2="15"/><line x1="21" y1="9" x2="16" y2="15"/></svg>
+          </button>
+          <div class="dock-vol-track" id="dockVolTrack" role="slider" aria-label="音量">
+            <div class="dock-track-rail"><div class="dock-vol-fill" id="dockVolFill"></div></div>
           </div>
         </div>
       </div>
@@ -371,14 +372,14 @@
             <div class="artwork-card" id="artworkCard">
               <!-- Upright square cover face (never rotates, never jumps) -->
               <div class="cover-square-face">
-                <canvas id="coverCanvas" width="640" height="640"></canvas>
+                <canvas id="coverCanvas" width="1" height="1"></canvas>
               </div>
               <!-- Always-circular spinning vinyl face (smooth opacity/scale crossfade, zero angle snap) -->
               <div class="vinyl-disc" id="vinylDisc">
                 <div class="vinyl-rotor" id="vinylRotor">
                   <div class="vinyl-grooves"></div>
                   <div class="vinyl-label-wrap">
-                    <canvas id="vinylLabelCanvas" width="380" height="380"></canvas>
+                    <canvas id="vinylLabelCanvas" width="1" height="1"></canvas>
                   </div>
                 </div>
                 <div class="vinyl-center-pin"></div>

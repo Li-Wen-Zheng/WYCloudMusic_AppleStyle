@@ -102,4 +102,4 @@
   transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0.22s, background 0.3s ease, border-color 0.3s ease;
 }
 .seek-toast.visible { opacity: 1; visibility: visible; transform: translateX(-50%) translateY(0) scale(1); transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.32, 0.72, 0, 1), visibility 0s linear 0s, background 0.3s ease, border-color 0.3s ease; }
-.app-shell:not(.imm-is-open) .seek-toast { top: auto; bottom: 96px; }
+.app-shell:not(.imm-is-open) .seek-toast { top: auto; bottom: calc(var(--dock-h, 74px) + 18px); }

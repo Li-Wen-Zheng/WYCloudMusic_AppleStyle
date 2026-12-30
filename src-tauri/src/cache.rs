@@ -338,6 +338,15 @@ impl CacheManager {
         self.inner.read().cache_dir.clone()
     }
 
+    /// Release rebuildable in-memory metadata caches while hidden or minimized.
+    pub fn trim_memory(&self) {
+        let mut g = self.inner.write();
+        g.stream_info_cache.clear();
+        g.stream_info_cache.shrink_to_fit();
+        g.audio_hints.clear();
+        g.audio_hints.shrink_to_fit();
+    }
+
     pub fn config_json(&self) -> Value {
         let (cfg, dir) = {
             let g = self.inner.read();

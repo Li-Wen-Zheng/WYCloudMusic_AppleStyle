@@ -9,7 +9,7 @@ function updateMediaSession() {
   const t = currentTrack();
   if (!t) return;
   try {
-    const art = t.coverUrl ? [{ src: proxyImg(t.coverUrl), sizes: "512x512", type: "image/jpeg" }] : [];
+    const art = t.coverUrl ? [{ src: proxyImg(t.coverUrl, "320y320"), sizes: "320x320", type: "image/jpeg" }] : [];
     navigator.mediaSession.metadata = new MediaMetadata({ title: t.title, artist: t.artist, album: t.album || "", artwork: art });
     navigator.mediaSession.playbackState = state.isPlaying ? "playing" : "paused";
   } catch {}

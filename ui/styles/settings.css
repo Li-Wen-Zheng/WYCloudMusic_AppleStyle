@@ -20,6 +20,9 @@
   transform: translateX(30px) scale(0.975);
   transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease, visibility 0s linear 0.28s, background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 }
+.app-shell:not(.imm-is-open) .settings-drawer {
+  bottom: calc(var(--dock-h, 74px) + 12px);
+}
 .settings-drawer.open {
   opacity: 1;
   visibility: visible;

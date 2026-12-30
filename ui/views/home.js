@@ -93,7 +93,7 @@ function renderTrackRows(container, songs, visible = songs.length, previous = 0)
       (s, i) => `
       <div class="track-row ${s.id && s.id === activeId ? "is-current" : ""}" data-idx="${previous+i}">
         <span class="tr-idx">${String(previous+i+1).padStart(2, "0")}</span>
-        <img class="tr-cover" src="${proxyImg(s.coverThumb || s.coverUrl) || fallbackCover}" loading="lazy" decoding="async" alt="" />
+        <img class="tr-cover" src="${proxyImg(s.coverThumb || s.coverUrl, "120y120") || fallbackCover}" loading="lazy" decoding="async" alt="" />
         <div class="tr-main">
           <div class="tr-title">${escHtml(s.title)}${s.isVip ? `<span class="vip-chip">VIP</span>` : ""}</div>
           <div class="tr-artist">${escHtml(s.artist)}</div>

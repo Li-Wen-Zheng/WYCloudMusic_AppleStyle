@@ -59,22 +59,22 @@
 :root[data-theme="glass"] {
   --ripple-color: rgba(255, 255, 255, 0.34);
   --shine-color: rgba(255, 255, 255, 0.24);
-  --nav-pill-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.21) 0%, rgba(255, 255, 255, 0.085) 100%);
-  --nav-pill-border: rgba(255, 255, 255, 0.22);
-  --nav-pill-shadow: 0 8px 24px rgba(4, 10, 28, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.42);
-  --seg-pill-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.19) 100%);
-  --seg-pill-border: rgba(255, 255, 255, 0.5);
-  --seg-pill-shadow: 0 4px 16px rgba(4, 10, 28, 0.26), inset 0 1px 2px rgba(255, 255, 255, 0.62);
-  --gs-trigger-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.08) 100%);
-  --gs-trigger-hover: linear-gradient(155deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.13) 100%);
-  --gs-menu-bg: linear-gradient(160deg, rgba(28, 38, 62, 0.84) 0%, rgba(16, 22, 40, 0.9) 100%);
-  --gs-menu-border: rgba(255, 255, 255, 0.32);
-  --gs-menu-shadow: 0 24px 58px rgba(4, 10, 28, 0.46), inset 0 1.5px 0 rgba(255, 255, 255, 0.42);
-  --gs-opt-hover: rgba(255, 255, 255, 0.16);
+  --nav-pill-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.085) 100%);
+  --nav-pill-border: rgba(255, 255, 255, 0.26);
+  --nav-pill-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.44);
+  --seg-pill-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.18) 100%);
+  --seg-pill-border: rgba(255, 255, 255, 0.46);
+  --seg-pill-shadow: 0 4px 16px rgba(0, 0, 0, 0.24), inset 0 1px 2px rgba(255, 255, 255, 0.6);
+  --gs-trigger-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.075) 100%);
+  --gs-trigger-hover: linear-gradient(155deg, rgba(255, 255, 255, 0.27) 0%, rgba(255, 255, 255, 0.125) 100%);
+  --gs-menu-bg: linear-gradient(160deg, rgba(var(--cover-tint-rgb, 28, 30, 40), 0.84) 0%, rgba(14, 16, 24, 0.92) 100%);
+  --gs-menu-border: rgba(255, 255, 255, 0.3);
+  --gs-menu-shadow: 0 24px 58px rgba(0, 0, 0, 0.46), inset 0 1.5px 0 rgba(255, 255, 255, 0.4);
+  --gs-opt-hover: rgba(255, 255, 255, 0.15);
   --gs-opt-active: rgba(255, 102, 130, 0.24);
   --gs-opt-active-fg: #ff98ab;
-  --tip-bg: rgba(16, 24, 44, 0.84);
-  --tip-border: rgba(255, 255, 255, 0.32);
+  --tip-bg: rgba(var(--cover-tint-rgb, 20, 22, 32), 0.86);
+  --tip-border: rgba(255, 255, 255, 0.3);
   --tip-fg: #ffffff;
   --dock-bloom: rgba(255, 255, 255, 0.2);
 }
@@ -683,11 +683,15 @@
   top: 0;
   height: 1px;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.26) 24%, rgba(255, 255, 255, 0.38) 50%, rgba(255, 255, 255, 0.26) 76%, transparent 100%);
-  opacity: 0.72;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.28) 26%, rgba(var(--cover-glow-rgb, 255, 255, 255), 0.44) 50%, rgba(255, 255, 255, 0.28) 74%, rgba(255, 255, 255, 0.08) 100%);
+  opacity: 0.78;
+}
+:root[data-theme="glass"] .dock-player::before {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.48) 30%, rgba(var(--cover-glow-rgb, 255, 255, 255), 0.62) 50%, rgba(255, 255, 255, 0.48) 70%, rgba(255, 255, 255, 0.16) 100%);
+  opacity: 0.92;
 }
 :root[data-theme="light"] .dock-player::before {
-  background: linear-gradient(90deg, transparent 0%, rgba(20, 28, 46, 0.12) 25%, rgba(20, 28, 46, 0.16) 50%, rgba(20, 28, 46, 0.12) 75%, transparent 100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(20, 28, 46, 0.1) 25%, rgba(20, 28, 46, 0.15) 50%, rgba(20, 28, 46, 0.1) 75%, transparent 100%);
 }
 
 /* Dock Left Cover & Track Swap Animation */
@@ -1058,7 +1062,7 @@
 
 /* Volume Elastic Knob */
 .dock-vol-track {
-  width: 78px;
+  width: 84px;
 }
 .vol-knob {
   position: absolute;

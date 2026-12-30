@@ -24,6 +24,7 @@ function switchAppView(view) {
 
 function openImmersive(subView = "lyrics") {
   clearTimeout(state.immSettleTimer);
+  clearTimeout(state.coverReleaseTimer);
   state.immersiveOpen = true;
   syncCoverCanvases();
   el.appShell.classList.add("imm-is-open");
@@ -58,6 +59,7 @@ function syncVinylLabelCanvas() {
 }
 function closeImmersive() {
   clearTimeout(state.immSettleTimer);
+  clearTimeout(state.coverReleaseTimer);
   if (state.quickPanelOpen) toggleQuickPanel(false);
   state.immersiveOpen = false;
   el.appShell.classList.remove("imm-settled");
@@ -68,6 +70,10 @@ function closeImmersive() {
   clearTimeout(state.toastTimer);
   state.lastMiniProgressRatio = -1;
   updateProgressUI(state.duration, true);
+  // Reclaim immersive canvas GPU surfaces once the close fade finishes
+  state.coverReleaseTimer = setTimeout(() => {
+    if (!state.immersiveOpen) releaseImmersiveCanvases();
+  }, 320);
   wakeLoop();
 }
 

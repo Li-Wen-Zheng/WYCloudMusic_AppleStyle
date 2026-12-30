@@ -233,13 +233,14 @@ impl ServerCtx {
             client,
             token,
             win_tx,
-            img_lru: Arc::new(Mutex::new(ImgLru::with_limits(96, 4 * 1024 * 1024))),
+            img_lru: Arc::new(Mutex::new(ImgLru::with_limits(64, 2 * 1024 * 1024))),
         }
     }
 
     pub fn trim_memory(&self) {
         self.img_lru.lock().trim_entries();
         self.client.trim_memory();
+        self.cache.trim_memory();
     }
 
     fn fetch_image_cached(&self, url: &str) -> Option<ImageResult> {

@@ -148,9 +148,10 @@ impl NeteaseClient {
         me
     }
 
-    /// Release rebuildable RAM caches when hidden in tray (session/cookies & disk caches remain intact).
+    /// Release rebuildable RAM caches when hidden in tray or minimized (session/cookies & disk caches remain intact).
     pub fn trim_memory(&self) {
         self.comments.clear();
+        self.lyrics.clear();
         let now = Instant::now();
         let mut g = self.state.write();
         g.pl_cache.clear();

@@ -1,48 +1,47 @@
-/* Full-width player with controls aligned to the home content */
+/* Full-width edge-to-edge bottom player spanning left to right */
 .dock-player {
+  grid-column: 1 / -1;
+  grid-row: 2;
   position: relative;
-  flex: 0 0 72px;
   width: 100%;
+  height: 100%;
   z-index: 30;
   background: var(--dock-bg);
-  backdrop-filter: blur(16px) saturate(1.35);
-  -webkit-backdrop-filter: blur(16px) saturate(1.35);
+  backdrop-filter: blur(20px) saturate(1.5);
+  -webkit-backdrop-filter: blur(20px) saturate(1.5);
   contain: layout style;
-  padding-inline: max(var(--page-inset), (100% - 1200px) / 2);
+  padding-inline: clamp(16px, 2vw, 28px);
   display: grid;
-  grid-template-columns: minmax(168px, 1.05fr) minmax(260px, 1.72fr) minmax(175px, 1.05fr);
+  grid-template-columns: minmax(210px, 1fr) minmax(300px, 1.55fr) minmax(210px, 1fr);
   align-items: center;
-  gap: 16px;
+  gap: 18px;
   pointer-events: auto;
   -webkit-app-region: no-drag;
-  transition: background 0.35s ease;
+  border-top: 1px solid var(--dock-border, rgba(255, 255, 255, 0.12));
+  box-shadow: var(--dock-shadow, none);
+  transition: background 0.45s ease, border-color 0.4s ease, box-shadow 0.4s ease, opacity 0.22s ease;
 }
 .dock-player * { -webkit-app-region: no-drag; }
 
-/* Glass is the navigation layer. Keep cover art, lists and the lyrics overlay clear. */
-:root[data-theme="glass"] .app-shell::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(ellipse 44% 58% at 106% 122%, #d079a89c 30%, #fcacb16b 65%, transparent 91%),
-    radial-gradient(ellipse 64% 76% at 88% 152%, #9ecfff66 57%, #4a85ff5c 76%, #818bff2b 90%, transparent 99%),
-    radial-gradient(ellipse 63% 102% at 67% 188%, #16193ccc 91%, #8476f08a 98%, #d3cfff73 99%, transparent 100%),
-    radial-gradient(ellipse 49% 108% at -18% 114%, #101d4566 57%, #4b62b77d 74%, #70c6fb82 85%, #79bbef23 89%, transparent 99%),
-    radial-gradient(ellipse 45% 87% at 0% 0%, #528ccb91, transparent 89%),
-    radial-gradient(ellipse 52% 68% at 100% 15%, #86486859, transparent 94%),
-    linear-gradient(135deg, #0e233694, #101630bd 49%, #211833bd);
-  transition: opacity .22s ease;
+/* Liquid Frosted Glass: translucent layered surfaces absorbing the dynamic cover-art backdrop */
+:root[data-theme="glass"] .sidebar {
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
-:root[data-theme="glass"] .app-shell.imm-is-open::before { opacity: 0; }
-:root[data-theme="glass"] .sidebar-search input:focus { box-shadow: inset 0 -1px #fff9; }
-:root[data-theme="glass"] .nav-item.active svg { color: #ff91a6; }
+:root[data-theme="glass"] .sidebar-search {
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+:root[data-theme="glass"] .sidebar-search:hover,
+:root[data-theme="glass"] .sidebar-search:focus-within {
+  background: rgba(255, 255, 255, 0.18);
+}
+:root[data-theme="glass"] .sidebar-search input:focus { box-shadow: none; }
+:root[data-theme="glass"] .nav-item.active svg { color: #ff8aa0; }
 :root[data-theme="glass"] .dock-player {
-  --text-muted: #ffffffb8;
+  --text-muted: rgba(255, 255, 255, 0.72);
 }
-:root[data-theme="glass"] .dock-ctrl.dock-play { box-shadow: 0 2px 8px #07122845; }
+:root[data-theme="glass"] .dock-ctrl.dock-play { box-shadow: 0 3px 14px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.75); }
 :root[data-theme="glass"] .dock-ctrl.sub.active,
 :root[data-theme="glass"] .dock-ctrl.dock-heart.liked { color: #ff8399; }
 :root[data-theme="glass"] .feature-play,
@@ -50,10 +49,10 @@
   position: relative;
   border-radius: 999px;
   color: white;
-  background: linear-gradient(155deg, #ffffff23, #ffffff0b), #18213736;
-  box-shadow: 0 3px 10px #030a211e, inset 0 1px 4px #ffffff23;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.06)), rgba(var(--cover-tint-rgb, 24, 24, 34), 0.28);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18), inset 0 1px 4px rgba(255, 255, 255, 0.24);
 }
-:root[data-theme="glass"] .feature-play { background: linear-gradient(155deg, #ffffff3b, #ffffff12), #291b1533; }
+:root[data-theme="glass"] .feature-play { background: linear-gradient(155deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0.09)), rgba(28, 22, 22, 0.24); }
 :root[data-theme="glass"] .home-layouts {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -96,13 +95,29 @@
   mask-composite: exclude;
 }
 :root[data-theme="glass"]:not([data-perf="ultra"]) .app-shell:not(.imm-is-open) .sidebar {
-  backdrop-filter: blur(24px) saturate(1.35);
+  backdrop-filter: blur(26px) saturate(1.8);
+  -webkit-backdrop-filter: blur(26px) saturate(1.8);
 }
 :root[data-theme="glass"]:not([data-perf="ultra"]) .app-shell:not(.imm-is-open) .dock-player {
-  backdrop-filter: blur(20px) saturate(1.35);
+  backdrop-filter: blur(26px) saturate(1.85);
+  -webkit-backdrop-filter: blur(26px) saturate(1.85);
 }
 :root[data-theme="glass"]:not([data-perf="ultra"]) .app-shell:not(.imm-is-open) .feature-play {
   backdrop-filter: blur(3px) saturate(1.4) var(--lens, brightness(1));
+}
+:root[data-theme="glass"] .pl-detail-header {
+  border-bottom-color: rgba(255, 255, 255, 0.16);
+}
+:root[data-theme="glass"] .library-tools input[type="search"] {
+  background-color: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 4px 14px rgba(0, 0, 0, 0.14);
+}
+:root[data-theme="glass"] .track-row:hover {
+  background: rgba(255, 255, 255, 0.11);
+}
+:root[data-theme="glass"] .track-row.is-current {
+  background: linear-gradient(90deg, rgba(255, 59, 92, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%);
 }
 
 .dock-left { display: flex; align-items: center; gap: 11px; min-width: 0; cursor: pointer; border-radius: 10px; padding: 4px 6px 4px 2px; transition: background 0.18s ease; }
@@ -175,7 +190,7 @@
 .vol-toggle-btn.is-muted .vol-on { display: none; }
 .vol-toggle-btn.is-muted .vol-off { display: block; color: var(--accent-red); }
 
-.dock-progress { width: 100%; max-width: 460px; display: flex; align-items: center; gap: 9px; }
+.dock-progress { width: 100%; max-width: 520px; display: flex; align-items: center; gap: 9px; }
 .dock-time { font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; width: 32px; text-align: center; }
 .dock-track {
   position: relative;
@@ -228,7 +243,7 @@
 .dock-vol { display: flex; align-items: center; gap: 4px; margin-left: 2px; }
 .dock-vol-track {
   position: relative;
-  width: 68px;
+  width: 84px;
   height: 16px;
   display: flex;
   align-items: center;

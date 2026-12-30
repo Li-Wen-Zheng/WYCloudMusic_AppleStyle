@@ -1,5 +1,7 @@
 const el = {
   bgStage: document.querySelector(".bg-stage"),
+  bgLayerA: document.querySelector(".bg-layer-a"),
+  bgLayerB: document.querySelector(".bg-layer-b"),
   appShell: document.getElementById("appShell"),
   coverCanvas: document.getElementById("coverCanvas"),
   vinylLabelCanvas: document.getElementById("vinylLabelCanvas"),
@@ -236,6 +238,14 @@ const thumbCanvas = document.createElement("canvas");
 thumbCanvas.width = 128;
 thumbCanvas.height = 128;
 const thumbCtx = thumbCanvas.getContext("2d", { alpha: false });
+const bgSmallCanvas = document.createElement("canvas");
+bgSmallCanvas.width = 32;
+bgSmallCanvas.height = 32;
+const bgSmallCtx = bgSmallCanvas.getContext("2d", { alpha: false });
+const bgAmbientCanvas = document.createElement("canvas");
+bgAmbientCanvas.width = 112;
+bgAmbientCanvas.height = 112;
+const bgAmbientCtx = bgAmbientCanvas.getContext("2d", { alpha: false });
 const coverPaletteCache = new Map();
 const boundSongsByContainer = new WeakMap();
 let delegatedContainers = new WeakSet();

@@ -84,8 +84,14 @@ function scheduleNext(delay = 800) {
       job.result = result;
       job.url = audioUrl(t,result);
       if (!t.isLocal && navigator.onLine) {
+        let prefetchCover = t.coverThumb || t.coverUrl || "";
+        if (prefetchCover && /126\.net\//i.test(prefetchCover)) {
+          prefetchCover = /[?&]param=[^&]*/i.test(prefetchCover)
+            ? prefetchCover.replace(/([?&])param=[^&]*/i, "$1param=160y160")
+            : `${prefetchCover}${prefetchCover.includes("?") ? "&" : "?"}param=160y160`;
+        }
         void apiJson("/api/song/prefetch",{method:"POST",
-          body:JSON.stringify({id:t.id,level:t.cacheLevel || settings.audioLevel,coverUrl:t.coverUrl || ""}),signal}).catch(()=>{});
+          body:JSON.stringify({id:t.id,level:t.cacheLevel || settings.audioLevel,coverUrl:prefetchCover}),signal}).catch(()=>{});
       }
       job.pendingBuffer = true;
       if (shouldBufferNow()) await bufferPrepared(job);
