@@ -11,6 +11,13 @@
 :root.app-hidden .qr-spinner { animation-play-state: paused; }
 @keyframes eqBounce { from { transform: scaleY(0.24); } to { transform: scaleY(1); } }
 
+@media (max-width: 1120px) {
+  #viewHome[data-layout="songs"] #homeDailyList .tr-album { display: none; }
+  #viewHome[data-layout="songs"] .track-row {
+    grid-template-columns: 24px 40px minmax(0, 1fr) 44px 28px;
+  }
+}
+
 @media (max-width: 1080px) {
   .main-area { --page-inset: 20px; }
   .dock-player {
@@ -28,17 +35,20 @@
   .immersive-overlay.settings-open .orbit-ring { left: -668px; }
   .immersive-overlay.settings-open .orbit-indicator { left: 52px; }
   .immersive-overlay.settings-open .lyric-line { left: 66px; right: 16px; padding-right: 46px; }
-  .immersive-overlay.settings-open .lyrics-stage.flat-mode .lyric-line { left: 12px; right: 16px; }
+  .immersive-overlay.settings-open .lyrics-stage.flat-mode .lyric-line { left: 12px; right: 16px; padding-right: 46px; }
+  .immersive-overlay.settings-open .lyrics-stage.align-center .lyric-line { left: 16px; right: 16px; padding-left: 16px; padding-right: 16px; }
 }
 
 @media (max-height: 720px) {
-  :root { --dock-h: 64px; }
+  :root { --dock-h: 68px; }
   .home-content { row-gap: 14px; }
   .home-heading h1 { font-size: 24px; }
-  .home-content .section-head { margin-bottom: 9px; }
+  .home-content .section-head { margin-bottom: 8px; }
   #viewHome[data-layout="covers"] .pl-name { margin-top: 2px; }
-  #viewHome[data-layout="mix"] .track-row { padding-block: 3px; }
+  #viewHome[data-layout="mix"] .track-row { padding-block: 4px; }
   #viewHome[data-layout="mix"] #homeDailyList .tr-cover { width: 36px; height: 36px; }
+  #viewHome[data-layout="songs"] .track-row { padding-block: 5px; }
+  #viewHome[data-layout="songs"] .home-feature { min-height: 144px; padding: 16px 20px; }
   .dock-cover-wrap { width: 40px; height: 40px; }
 }
 
@@ -50,13 +60,17 @@
     grid-template-columns: minmax(160px, 1fr) minmax(250px, 1.4fr) minmax(194px, 1fr);
   }
   .dock-vol-track { width: 48px; }
-  .sidebar-footer { gap: 4px; }
-  .account-name { max-width: 72px; }
+  .account-name { max-width: 96px; }
+  #viewHome[data-layout="songs"] .home-content {
+    grid-template-columns: minmax(0, 1fr) minmax(248px, 286px);
+    gap: 16px 20px;
+  }
   .tr-album { display: none; }
   .track-row { grid-template-columns: 26px 40px minmax(0, 1.5fr) 48px 30px; }
   .window-body { grid-template-columns: minmax(256px, 37%) 1fr; gap: 16px; padding: 8px 20px 20px 24px; }
   .orbit-ring { left: -668px; }
   .orbit-indicator { left: 52px; }
   .lyric-line { left: 66px; right: 16px; padding-right: 46px; }
-  .lyrics-stage.flat-mode .lyric-line { left: 12px; right: 16px; }
+  .lyrics-stage.flat-mode .lyric-line { left: 12px; right: 16px; padding-right: 46px; }
+  .lyrics-stage.align-center .lyric-line { left: 16px; right: 16px; padding-left: 16px; padding-right: 16px; }
 }

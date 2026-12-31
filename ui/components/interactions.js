@@ -146,7 +146,7 @@
     ".icon-chrome-btn",
     ".imm-back-btn",
     ".util-icon-btn",
-    ".account-row",
+    ".account-pill",
     ".section-action-btn",
     ".modal-btn",
     ".skin-edit-btn",

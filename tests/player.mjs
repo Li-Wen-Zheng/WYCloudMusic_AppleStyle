@@ -136,6 +136,93 @@ async function exercise(benchmarkOnly) {
     check(lyricNodes[i].querySelectorAll(".lyric-word").length === 10 && el.lyricsWheel.querySelectorAll(".lyric-word").length <= 50, "lazy lyric words " + i);
     check(el.lyricsWheel.querySelectorAll(".lyric-line:not(.is-culled)").length <= 23, "stale rows");
   }
+  // Test 3-way lyric layout cycle (arc -> left -> center -> arc) and segmented controls
+  {
+    const setLayoutBtn = document.querySelector('.mini-seg[data-setting="lyricLayout"] button[data-val="arc"]');
+    setLayoutBtn.click();
+    check(settings.lyricLayout === "arc" && !el.lyricsStage.classList.contains("flat-mode") && el.modeLabel.textContent === "圆弧轮盘", "arc layout");
+    el.modeToggleBtn.click();
+    check(settings.lyricLayout === "left" && el.lyricsStage.classList.contains("layout-left") && el.lyricsStage.classList.contains("flat-mode") && !el.lyricsStage.classList.contains("align-center") && el.orbitRing.classList.contains("hidden") && el.modeLabel.textContent === "左对齐", "left layout");
+    el.modeToggleBtn.click();
+    check(settings.lyricLayout === "center" && el.lyricsStage.classList.contains("align-center") && !el.lyricsStage.classList.contains("layout-left") && el.orbitRing.classList.contains("hidden") && el.modeLabel.textContent === "居中对齐", "center layout");
+    el.modeToggleBtn.click();
+    check(settings.lyricLayout === "arc" && el.modeLabel.textContent === "圆弧轮盘", "cycle back to arc");
+  }
+  // Test optimized staggered elastic spring scroll + switchable classic smooth scroll mode
+  {
+    stopAllLoops();
+    const springBtn = document.querySelector('.mini-seg[data-setting="lyricScrollMode"] button[data-val="spring"]');
+    const smoothBtn = document.querySelector('.mini-seg[data-setting="lyricScrollMode"] button[data-val="smooth"]');
+    check(springBtn && smoothBtn, "lyricScrollMode controls missing");
+    springBtn.click();
+    check(settings.lyricScrollMode === "spring" && getLyricScrollMode() === "spring", "spring scroll mode active");
+    state.activeLineIndex = 0;
+    state.wheelPos = 0;
+    state.wheelVel = 0;
+    state.userScrollOffset = 0;
+    state.isUserScrolling = false;
+    state.isDraggingLyrics = false;
+    resetLyricSprings(0);
+    measureLyricCenters();
+    let t = 5000;
+    state.activeLineIndex = 1;
+    let snap128 = null, snap224 = null, maxActivePos = 0, maxCompressPx = 0;
+    for (let step = 0; step < 95; step++) {
+      const moving = stepLyricSprings(1, t, 0.016);
+      // Verify physical pixel spacing (zero overlap invariant even during gentle elastic cushion)
+      for (let li = 0; li <= 6; li++) {
+        const restGap = lyricCenters[li + 1] - lyricCenters[li];
+        const curGap = restGap - (getCenterAtPos(lineSprings[li + 1].pos) - getCenterAtPos(lineSprings[li].pos));
+        maxCompressPx = Math.max(maxCompressPx, restGap - curGap);
+        check(curGap >= restGap - 6, "spring cascade overlap at step " + step + " line " + li + " gap " + curGap);
+      }
+      maxActivePos = Math.max(maxActivePos, lineSprings[1].pos);
+      if (step === 8) snap128 = [lineSprings[0].pos, lineSprings[1].pos, lineSprings[2].pos, lineSprings[1].focus];
+      if (step === 14) snap224 = [lineSprings[1].pos, lineSprings[2].pos, lineSprings[3].pos, lineSprings[4].pos];
+      t += 16;
+      if (step > 50 && !moving) break;
+    }
+    check(snap128 && snap128[0] > snap128[1] && snap128[1] > snap128[2] && snap128[2] > 0.04, "continuous wave without freeze gap " + JSON.stringify(snap128));
+    check(snap128[3] > 0.5 && snap128[3] < 0.99, "smooth focus transition " + snap128[3]);
+    check(snap224 && snap224[0] > snap224[1] && snap224[1] > snap224[2] && snap224[2] > snap224[3], "trailing lines cascade in order " + JSON.stringify(snap224));
+    check(maxActivePos > 1.008 && maxActivePos < 1.06, "gentle elastic cushion expected " + maxActivePos);
+    check(maxCompressPx < 4, "inter-line compression too large " + maxCompressPx);
+    check(!stepLyricSprings(1, t + 16, 0.016) && Math.abs(lineSprings[5].pos - 1) < 0.002 && lineSprings[1].focus === 1 && lineSprings[0].focus === 0, "spring cascade did not settle cleanly");
+
+    // Switch to classic unified smooth scroll mode and verify all lines move in unison
+    smoothBtn.click();
+    check(settings.lyricScrollMode === "smooth" && getLyricScrollMode() === "smooth", "smooth scroll mode active");
+    const syncedBtns = document.querySelectorAll('.mini-seg[data-setting="lyricScrollMode"] button[data-val="smooth"].active');
+    check(syncedBtns.length === 2, "both quick panel and drawer smooth buttons should be active");
+    state.activeLineIndex = 0;
+    state.wheelPos = 0;
+    state.wheelVel = 0;
+    resetLyricSprings(0);
+    state.activeLineIndex = 1;
+    let smoothMidPos = 0;
+    for (let step = 0; step < 90; step++) {
+      const moving = stepLyricSprings(1, t, 0.016);
+      if (step === 10) {
+        smoothMidPos = state.wheelPos;
+        updateWheelPositions(true);
+        const y1 = parseFloat(lyricNodes[1].style.transform.match(/translate3d\([^,]+,\s*([-\d.]+)px/)?.[1] || "NaN");
+        const y2 = parseFloat(lyricNodes[2].style.transform.match(/translate3d\([^,]+,\s*([-\d.]+)px/)?.[1] || "NaN");
+        check(Math.abs((y2 - y1) - (lyricCenters[2] - lyricCenters[1])) < 0.15, "classic smooth mode should keep uniform spacing " + JSON.stringify({ y1, y2 }));
+      }
+      t += 16;
+      if (step > 40 && !moving) break;
+    }
+    check(smoothMidPos > 0.2 && smoothMidPos < 0.7, "classic smooth wheel glide curve " + smoothMidPos);
+    check(!stepLyricSprings(1, t + 16, 0.016) && Math.abs(state.wheelPos - 1) < 0.002, "classic smooth scroll did not settle");
+
+    // Switch back to spring mode cleanly
+    springBtn.click();
+    check(settings.lyricScrollMode === "spring", "switch back to spring mode");
+    state.activeLineIndex = 0;
+    state.wheelPos = 0;
+    state.wheelVel = 0;
+    resetLyricSprings(0);
+  }
   switchPlayerSubView("queue");
   const first = el.queueList.firstElementChild;
   const requests = [];
@@ -180,12 +267,25 @@ async function exercise(benchmarkOnly) {
   check(!tracks[1].lyrics.length, "previous network lyrics retained");
   const imported = parseLrcClient("[00:00.00][00:02.00]本地 LRC");
   currentTrack().lyrics = imported;
+  state.currentHasYrc = false;
   buildLyricsDom();
+  check(el.lyricsStage.classList.contains("whole-line-mode") && el.lyricsWheel.querySelectorAll(".lyric-word").length === 0, "LRC should disable word highlight");
   requests[6].resolve({ ok: false });
   requests[7].resolve({ lines });
   await denied;
   check(!state.trackPlayable && !audio.usingLocalFile && !state.isPlaying, "denied track");
   check(currentTrack().lyrics === imported && lyricNodes.length === 2, "LRC overwritten");
+  // Also verify cached/legacy LRC with synthetic words array but isWordTimed=false disables word highlight
+  {
+    const legacyLrc = [{ start: 0, end: 4, text: "普通逐行歌词", trans: "", isWordTimed: false, words: [{ t: "普通", s: 0, e: 2 }, { t: "歌词", s: 2, e: 4 }] }];
+    currentTrack().lyrics = legacyLrc;
+    state.currentHasYrc = false;
+    settings.wordHighlight = true;
+    buildLyricsDom();
+    check(el.lyricsStage.classList.contains("whole-line-mode") && el.lyricsWheel.querySelectorAll(".lyric-word").length === 0, "legacy LRC with fake words should disable word highlight");
+    currentTrack().lyrics = imported;
+    buildLyricsDom();
+  }
   renderTrackRows(el.homeDailyList, [tracks[2], tracks[2]]);
   syncLikeButtons(3, true);
   check(el.homeDailyList.querySelectorAll(".liked").length === 2 && tracks[2].liked, "duplicate likes");

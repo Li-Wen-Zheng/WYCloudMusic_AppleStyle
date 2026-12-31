@@ -5,7 +5,7 @@ function syncTrayInfo() {
 }
 function bindDesktop({ setVol, toggleMute }) {
   // Native Win32 zero-lag window dragging (replaces pywebview's slow JS mousemove IPC!)
-  const isInteractiveDragHit = (target) => !!target?.closest?.("button, input, textarea, a, .win-controls, .segmented-control, .imm-back-btn, .icon-chrome-btn, .sidebar-search");
+  const isInteractiveDragHit = (target) => !!target?.closest?.("button, input, textarea, a, .win-controls, .topbar-actions, .segmented-control, .imm-back-btn, .icon-chrome-btn, .sidebar-search");
   document.querySelectorAll("[data-drag-region]").forEach((region) => {
     region.addEventListener("mousedown", (e) => {
       if (e.button !== 0 || isInteractiveDragHit(e.target)) return;

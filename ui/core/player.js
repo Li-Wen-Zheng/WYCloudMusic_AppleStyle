@@ -27,12 +27,14 @@ async function loadTrackLyrics(track, signal) {
   // A manually imported LRC takes precedence over an outstanding request.
   if (signal.aborted || track.lyrics !== pending) return;
   if (data?.lines?.length) {
+    const hasWordTiming = data.hasWordTiming === true &&
+      data.lines.some((ln) => ln?.isWordTimed !== false && Array.isArray(ln?.words) && ln.words.length > 1);
     track.lyrics = data.lines;
     state.currentLyricsSource = data.source || "LRC 同步";
-    state.currentHasYrc = !!data.hasWordTiming;
+    state.currentHasYrc = hasWordTiming;
   } else {
     const text = data?.source || "纯音乐 · 尽情享受旋律";
-    track.lyrics = [{ start: 0, end: track.duration || 180, text, trans: "", words: [{ t: text, s: 0, e: 4 }] }];
+    track.lyrics = [{ start: 0, end: track.duration || 180, text, trans: "", isWordTimed: false, words: [] }];
     state.currentLyricsSource = "纯音乐";
     state.currentHasYrc = false;
   }

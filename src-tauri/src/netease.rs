@@ -1096,17 +1096,30 @@ impl NeteaseClient {
         let ytrans_raw = res.pointer("/ytlrc/lyric").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).unwrap_or(trans_raw);
 
         let mut lines = if !yrc_raw.is_empty() { parse_yrc(yrc_raw, ytrans_raw) } else { Vec::new() };
-        let mut source = if !lines.is_empty() { "YRC 逐字" } else { "" };
+        let mut has_word_timing = lines
+            .iter()
+            .any(|l| l["words"].as_array().is_some_and(|w| w.len() > 1));
+        if !lines.is_empty() && !has_word_timing {
+            for item in &mut lines {
+                item["isWordTimed"] = json!(false);
+            }
+        }
+        let mut source = if !lines.is_empty() {
+            if has_word_timing { "YRC 逐字" } else { "LRC 同步" }
+        } else {
+            ""
+        };
         if lines.is_empty() && !lrc_raw.is_empty() {
             lines = parse_lrc(lrc_raw, trans_raw);
             if !lines.is_empty() {
                 source = "LRC 同步";
+                has_word_timing = false;
             }
         }
         let has_lines = !lines.is_empty();
         let mut out = json!({
             "ok": true,
-            "hasWordTiming": source == "YRC 逐字",
+            "hasWordTiming": has_word_timing,
             "source": if source.is_empty() { "纯音乐 / 暂无歌词" } else { source },
         });
         out["lines"] = Value::Array(lines);
@@ -1357,37 +1370,6 @@ fn attach_translations(lines: &mut [Value], trans_text: &str) {
     }
 }
 
-fn tokenize_line(text: &str) -> Vec<String> {
-    let mut tokens = Vec::new();
-    let chars: Vec<char> = text.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let ch = chars[i];
-        if ch.is_whitespace() {
-            if let Some(last) = tokens.last_mut() {
-                let s: &mut String = last;
-                s.push(' ');
-            } else {
-                tokens.push(" ".to_string());
-            }
-            i += 1;
-            continue;
-        }
-        if ch.is_ascii() && (ch.is_alphanumeric() || matches!(ch, '\'' | '-')) {
-            let start = i;
-            i += 1;
-            while i < chars.len() && chars[i].is_ascii() && (chars[i].is_alphanumeric() || matches!(chars[i], '\'' | '-')) {
-                i += 1;
-            }
-            tokens.push(chars[start..i].iter().collect());
-            continue;
-        }
-        tokens.push(ch.to_string());
-        i += 1;
-    }
-    if tokens.is_empty() { vec![text.to_string()] } else { tokens }
-}
-
 fn parse_yrc(yrc: &str, trans: &str) -> Vec<Value> {
     let mut lines = Vec::new();
     for raw in yrc.lines() {
@@ -1482,11 +1464,14 @@ fn listening_requires_matching_session() {
 fn lyrics_preserve_words_times_and_translations() {
     let yrc = parse_yrc("[1234,1000](1234,500,0)Hello (1734,500,0)世界", "[00:01.23]你好");
     assert_eq!(yrc[0]["text"], "Hello 世界");
+    assert_eq!(yrc[0]["isWordTimed"], true);
     assert_eq!(yrc[0]["words"][0], json!({"t": "Hello ", "s": 1.234, "e": 1.734}));
     assert_eq!(yrc[0]["trans"], "你好");
     let lrc = parse_lrc("[00:00.00]作词：某人\n[00:01.25][00:05.50]Test 音", "[00:05.50]测试");
     assert_eq!(lrc.len(), 3);
     assert_eq!(lrc[0]["isCredit"], true);
+    assert_eq!(lrc[1]["isWordTimed"], false);
+    assert_eq!(lrc[1]["words"], json!([]));
     assert_eq!(lrc[1]["end"], 5.5);
     assert_eq!(lrc[2]["trans"], "测试");
 }
@@ -1583,24 +1568,6 @@ fn parse_lrc(lrc: &str, trans: &str) -> Vec<Value> {
         if end <= start + 0.35 {
             end = start + 1.8;
         }
-        let dur = (end - start).max(0.6);
-        let tokens = tokenize_line(text);
-        let total_w: f64 = tokens.iter().map(|t| t.trim().chars().count().max(1) as f64).sum::<f64>().max(1.0);
-        let mut cur = start;
-        let words: Vec<Value> = tokens
-            .into_iter()
-            .map(|tok| {
-                let w = tok.trim().chars().count().max(1) as f64;
-                let wd = dur * (w / total_w);
-                let out = json!({
-                    "t": tok,
-                    "s": (cur * 1000.0).round() / 1000.0,
-                    "e": ((cur + wd) * 1000.0).round() / 1000.0,
-                });
-                cur += wd;
-                out
-            })
-            .collect();
         lines.push(json!({
             "start": (start * 1000.0).round() / 1000.0,
             "end": (end * 1000.0).round() / 1000.0,
@@ -1608,7 +1575,7 @@ fn parse_lrc(lrc: &str, trans: &str) -> Vec<Value> {
             "trans": "",
             "isWordTimed": false,
             "isCredit": is_credit_line(text),
-            "words": words,
+            "words": [],
         }));
     }
     attach_translations(&mut lines, trans);

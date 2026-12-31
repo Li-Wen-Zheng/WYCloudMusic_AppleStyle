@@ -114,6 +114,7 @@ function switchPlayerSubView(sub) {
       if (!state.isUserScrolling && Math.abs(state.wheelPos - state.activeLineIndex) > 5.5) {
         state.wheelPos = state.activeLineIndex;
         state.wheelVel = 0;
+        if (typeof resetLyricSprings === "function") resetLyricSprings(state.activeLineIndex);
       }
       updateLyricsLayout(true);
     }

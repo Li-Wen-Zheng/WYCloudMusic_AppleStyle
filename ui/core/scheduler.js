@@ -43,7 +43,7 @@ function lyricFrameDelay(now, lines) {
   const next = lines?.[state.activeLineIndex + 1];
   const msPerSec = 1000 / (Number(settings.playbackRate) || 1);
   if (next) delay = Math.min(delay, (next.start - 0.08 - lyricTime()) * msPerSec);
-  if (settings.wordHighlight && lines?.length) {
+  if (isWordHighlightActive(lines?.[state.activeLineIndex]) && lines?.length) {
     const word = (state.nextWordTime - lyricTime()) * msPerSec;
     delay = Math.min(delay, Math.max(word, state.lastWordsDrawMs + 33 - now));
   }
@@ -82,21 +82,7 @@ function tick(now) {
   if (inLyrics) {
     state.activeLineIndex = findActiveLineIndex(state.currentTime);
     const targetIdx = state.activeLineIndex + state.userScrollOffset;
-    const dist = targetIdx - state.wheelPos;
-    if (Math.abs(dist) >= 0.0015 || Math.abs(state.wheelVel) >= 0.0015) {
-      wheelMoving = true;
-      const stiffness = state.isDraggingLyrics ? 260 : 52;
-      const damping = state.isDraggingLyrics ? 28 : 13.2;
-      const stepDt = Math.min(0.05, dt);
-      state.wheelVel += dist * stiffness * stepDt;
-      state.wheelVel *= Math.exp(-damping * stepDt);
-      state.wheelPos += state.wheelVel * stepDt;
-      if (Math.abs(targetIdx - state.wheelPos) < 0.0015 && Math.abs(state.wheelVel) < 0.0015) {
-        state.wheelPos = targetIdx;
-        state.wheelVel = 0;
-        wheelMoving = false;
-      }
-    }
+    wheelMoving = stepLyricSprings(targetIdx, now, dt);
     renderVisualizer(now);
     updateWheelPositions(false);
     updateActiveLineWords(false);

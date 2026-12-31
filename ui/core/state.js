@@ -30,6 +30,8 @@ const DEFAULT_SETTINGS = {
   transSize: 13.5,
   fontWeight: "650",
   lyricAlign: "left",
+  lyricLayout: "arc",
+  lyricScrollMode: "spring",
   showTrans: true,
   glowEnabled: true,
   glowIntensity: 0.8,
@@ -49,15 +51,15 @@ const DEFAULT_SETTINGS = {
 };
 
 const PRESETS = {
-  apple: { lyricStyle: "apple", fontSize: 30, letterSpacing: 0, fontWeight: "650", lyricAlign: "left", showTrans: true, glowEnabled: true, glowIntensity: 0.8, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.75, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.72, lineSpacing: 1.0, showOrbit: true },
-  neon: { lyricStyle: "neon", fontSize: 32, letterSpacing: 0.03, fontWeight: "750", lyricAlign: "left", showTrans: true, glowEnabled: true, glowIntensity: 1.5, glowColorMode: "auto", blurEnabled: true, blurStrength: 1.0, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.95, lineSpacing: 1.0, showOrbit: true },
-  minimal: { lyricStyle: "minimal", fontSize: 27, letterSpacing: 0.01, fontWeight: "500", lyricAlign: "left", showTrans: true, glowEnabled: false, glowIntensity: 0, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.4, wordHighlight: false, wordLift: false, motionMode: "flat", showOrbit: false },
-  ktv: { lyricStyle: "ktv", fontSize: 36, letterSpacing: 0.04, fontWeight: "750", lyricAlign: "center", showTrans: false, glowEnabled: true, glowIntensity: 1.3, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.7, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.5, lineSpacing: 1.15, showOrbit: false },
-  aurora: { lyricStyle: "aurora", fontSize: 32, letterSpacing: 0.015, fontWeight: "700", lyricAlign: "left", showTrans: true, glowEnabled: true, glowIntensity: 1.25, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.85, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.85, lineSpacing: 1.05, showOrbit: true },
-  gold: { lyricStyle: "gold", fontSize: 32, letterSpacing: 0.025, fontWeight: "700", lyricAlign: "left", showTrans: true, glowEnabled: true, glowIntensity: 1.15, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.75, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.65, lineSpacing: 1.05, showOrbit: true },
-  sunset: { lyricStyle: "sunset", fontSize: 32, letterSpacing: 0.02, fontWeight: "700", lyricAlign: "left", showTrans: true, glowEnabled: true, glowIntensity: 1.2, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.8, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.78, lineSpacing: 1.05, showOrbit: true },
-  cyber: { lyricStyle: "cyber", fontSize: 33, letterSpacing: 0.045, fontWeight: "750", lyricAlign: "left", showTrans: true, glowEnabled: true, glowIntensity: 1.4, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.9, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.92, lineSpacing: 1.08, showOrbit: true },
-  prism: { lyricStyle: "prism", fontSize: 32, letterSpacing: 0.02, fontWeight: "750", lyricAlign: "left", showTrans: true, glowEnabled: true, glowIntensity: 1.3, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.8, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.82, lineSpacing: 1.05, showOrbit: true },
+  apple: { lyricStyle: "apple", fontSize: 30, letterSpacing: 0, fontWeight: "650", lyricAlign: "left", lyricLayout: "arc", showTrans: true, glowEnabled: true, glowIntensity: 0.8, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.75, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.72, lineSpacing: 1.0, showOrbit: true },
+  neon: { lyricStyle: "neon", fontSize: 32, letterSpacing: 0.03, fontWeight: "750", lyricAlign: "left", lyricLayout: "arc", showTrans: true, glowEnabled: true, glowIntensity: 1.5, glowColorMode: "auto", blurEnabled: true, blurStrength: 1.0, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.95, lineSpacing: 1.0, showOrbit: true },
+  minimal: { lyricStyle: "minimal", fontSize: 27, letterSpacing: 0.01, fontWeight: "500", lyricAlign: "left", lyricLayout: "left", showTrans: true, glowEnabled: false, glowIntensity: 0, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.4, wordHighlight: false, wordLift: false, motionMode: "flat", showOrbit: false },
+  ktv: { lyricStyle: "ktv", fontSize: 36, letterSpacing: 0.04, fontWeight: "750", lyricAlign: "center", lyricLayout: "center", showTrans: false, glowEnabled: true, glowIntensity: 1.3, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.7, wordHighlight: true, wordLift: true, motionMode: "flat", arcCurve: 0.5, lineSpacing: 1.15, showOrbit: false },
+  aurora: { lyricStyle: "aurora", fontSize: 32, letterSpacing: 0.015, fontWeight: "700", lyricAlign: "left", lyricLayout: "arc", showTrans: true, glowEnabled: true, glowIntensity: 1.25, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.85, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.85, lineSpacing: 1.05, showOrbit: true },
+  gold: { lyricStyle: "gold", fontSize: 32, letterSpacing: 0.025, fontWeight: "700", lyricAlign: "left", lyricLayout: "arc", showTrans: true, glowEnabled: true, glowIntensity: 1.15, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.75, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.65, lineSpacing: 1.05, showOrbit: true },
+  sunset: { lyricStyle: "sunset", fontSize: 32, letterSpacing: 0.02, fontWeight: "700", lyricAlign: "left", lyricLayout: "arc", showTrans: true, glowEnabled: true, glowIntensity: 1.2, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.8, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.78, lineSpacing: 1.05, showOrbit: true },
+  cyber: { lyricStyle: "cyber", fontSize: 33, letterSpacing: 0.045, fontWeight: "750", lyricAlign: "left", lyricLayout: "arc", showTrans: true, glowEnabled: true, glowIntensity: 1.4, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.9, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.92, lineSpacing: 1.08, showOrbit: true },
+  prism: { lyricStyle: "prism", fontSize: 32, letterSpacing: 0.02, fontWeight: "750", lyricAlign: "left", lyricLayout: "arc", showTrans: true, glowEnabled: true, glowIntensity: 1.3, glowColorMode: "auto", blurEnabled: true, blurStrength: 0.8, wordHighlight: true, wordLift: true, motionMode: "circular", arcCurve: 0.82, lineSpacing: 1.05, showOrbit: true },
 };
 
 const STYLE_THEMES = {
@@ -129,8 +131,19 @@ const STYLE_THEMES = {
 function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    const merged = raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : { ...DEFAULT_SETTINGS };
+    const parsed = raw ? JSON.parse(raw) : null;
+    const merged = parsed ? { ...DEFAULT_SETTINGS, ...parsed } : { ...DEFAULT_SETTINGS };
     if (!STYLE_THEMES[merged.lyricStyle]) merged.lyricStyle = "apple";
+    if (!parsed || !["arc", "left", "center"].includes(parsed.lyricLayout)) {
+      if (merged.lyricAlign === "center") merged.lyricLayout = "center";
+      else if (merged.motionMode === "flat") merged.lyricLayout = "left";
+      else merged.lyricLayout = "arc";
+    }
+    if (!["spring", "smooth"].includes(merged.lyricScrollMode)) {
+      merged.lyricScrollMode = DEFAULT_SETTINGS.lyricScrollMode;
+    }
+    merged.motionMode = merged.lyricLayout === "arc" ? "circular" : "flat";
+    merged.lyricAlign = merged.lyricLayout === "center" ? "center" : "left";
     return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -263,8 +276,8 @@ const state = {
   frozenBgTime: 0,
   currentPalette: [[32, 28, 26], [56, 44, 38], [46, 40, 48], [26, 24, 24]],
   targetPalette: [[32, 28, 26], [56, 44, 38], [46, 40, 48], [26, 24, 24]],
-  currentLyricsSource: "示例歌词",
-  currentHasYrc: false,
+  currentLyricsSource: "示例逐词",
+  currentHasYrc: true,
   currentComments: [],
   currentCommentsTotal: 0,
   trackPlayable: true,

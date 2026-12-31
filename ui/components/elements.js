@@ -205,6 +205,7 @@ const el = {
   rowGlowColor: document.getElementById("rowGlowColor"),
   rowBlurStrength: document.getElementById("rowBlurStrength"),
   rowArcCurve: document.getElementById("rowArcCurve"),
+  rowShowOrbit: document.getElementById("rowShowOrbit"),
   // Account Modal
   accountModal: document.getElementById("accountModal"),
   loginModalClose: document.getElementById("loginModalClose"),

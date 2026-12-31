@@ -21,7 +21,7 @@
   transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1), opacity 0.2s ease, visibility 0s linear 0.28s, background 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease;
 }
 .app-shell:not(.imm-is-open) .settings-drawer {
-  bottom: calc(var(--dock-h, 74px) + 12px);
+  bottom: calc(var(--dock-h, 78px) + 12px);
 }
 .settings-drawer.open {
   opacity: 1;
@@ -164,7 +164,7 @@
 .preset-btn.active { background: var(--ui-chip-active-bg); border-color: var(--ui-chip-active-border); color: var(--ui-chip-active-fg); font-weight: 640; box-shadow: var(--ui-chip-active-shadow); }
 
 .slider-row { display: flex; flex-direction: column; gap: 6px; transition: opacity 0.2s ease; }
-.slider-row.disabled, .seg-row.disabled { opacity: 0.38; pointer-events: none; }
+.slider-row.disabled, .seg-row.disabled, .switch-row.disabled { opacity: 0.38; pointer-events: none; }
 .row-head { display: flex; justify-content: space-between; font-size: 12.5px; }
 .val-badge { font-size: 11px; color: var(--text-secondary); background: var(--ui-card-bg); border: 1px solid var(--ui-card-border); padding: 1px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; }
 input[type="range"] {

@@ -12,7 +12,7 @@
 
 :root,
 :root[data-theme="dark"] {
-  --dock-h: 74px;
+  --dock-h: 78px;
   --cover-tint-rgb: 34, 30, 34;
   --cover-glow-rgb: 140, 128, 150;
   --shell-bg: #121113;

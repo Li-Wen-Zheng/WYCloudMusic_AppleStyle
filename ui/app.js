@@ -28,6 +28,7 @@ async function init() {
   bindEvents();
   refreshTrackMetrics();
   drawProceduralCover(currentTrack());
+  updateLyricChip();
   buildLyricsDom();
   updateProgressUI(currentTrack().duration, true);
   renderBackground(performance.now(), true);

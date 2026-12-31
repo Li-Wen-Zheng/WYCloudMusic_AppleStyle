@@ -13,9 +13,9 @@
 
   --ripple-color: rgba(255, 255, 255, 0.26);
   --shine-color: rgba(255, 255, 255, 0.16);
-  --nav-pill-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.055) 100%);
-  --nav-pill-border: rgba(255, 255, 255, 0.11);
-  --nav-pill-shadow: 0 8px 22px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --nav-pill-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.05) 100%);
+  --nav-pill-border: rgba(255, 255, 255, 0.09);
+  --nav-pill-shadow: 0 6px 18px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   --seg-pill-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.14) 100%);
   --seg-pill-border: rgba(255, 255, 255, 0.26);
   --seg-pill-shadow: 0 4px 14px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.42);
@@ -59,12 +59,12 @@
 :root[data-theme="glass"] {
   --ripple-color: rgba(255, 255, 255, 0.34);
   --shine-color: rgba(255, 255, 255, 0.24);
-  --nav-pill-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.085) 100%);
-  --nav-pill-border: rgba(255, 255, 255, 0.26);
-  --nav-pill-shadow: 0 8px 24px rgba(0, 0, 0, 0.22), inset 0 1px 1px rgba(255, 255, 255, 0.44);
-  --seg-pill-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.18) 100%);
-  --seg-pill-border: rgba(255, 255, 255, 0.46);
-  --seg-pill-shadow: 0 4px 16px rgba(0, 0, 0, 0.24), inset 0 1px 2px rgba(255, 255, 255, 0.6);
+  --nav-pill-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.08) 100%);
+  --nav-pill-border: rgba(255, 255, 255, 0.16);
+  --nav-pill-shadow: 0 6px 18px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  --seg-pill-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0.15) 100%);
+  --seg-pill-border: rgba(255, 255, 255, 0.34);
+  --seg-pill-shadow: 0 3px 12px rgba(0, 0, 0, 0.2), inset 0 1px 1px rgba(255, 255, 255, 0.48);
   --gs-trigger-bg: linear-gradient(155deg, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.075) 100%);
   --gs-trigger-hover: linear-gradient(155deg, rgba(255, 255, 255, 0.27) 0%, rgba(255, 255, 255, 0.125) 100%);
   --gs-menu-bg: linear-gradient(160deg, rgba(var(--cover-tint-rgb, 28, 30, 40), 0.84) 0%, rgba(14, 16, 24, 0.92) 100%);
@@ -225,16 +225,16 @@
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 0;
-  padding: 4px;
+  padding: 3px;
   border-radius: 999px;
   border: 1px solid var(--surface-border);
   background: var(--seg-bg);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16), 0 4px 16px rgba(0, 0, 0, 0.14);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 3px 12px rgba(0, 0, 0, 0.12);
   transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.2s var(--ease-spring);
 }
 .home-layouts:hover {
   border-color: var(--ui-panel-border);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.16), 0 6px 20px rgba(0, 0, 0, 0.2);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.14), 0 5px 16px rgba(0, 0, 0, 0.18);
 }
 /* Replace glass-only ::before with unified .glass-seg-thumb across ALL themes */
 :root[data-theme="glass"] .home-layouts::before {
@@ -247,26 +247,27 @@
   border-radius: inherit;
   pointer-events: none;
   padding: 1px;
-  background: linear-gradient(148deg, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.12) 22%, transparent 50%, rgba(255, 255, 255, 0.12) 78%, rgba(255, 255, 255, 0.44));
+  background: linear-gradient(148deg, rgba(255, 255, 255, 0.45), rgba(255, 255, 255, 0.1) 22%, transparent 50%, rgba(255, 255, 255, 0.1) 78%, rgba(255, 255, 255, 0.36));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  opacity: 0.72;
+  opacity: 0.48;
 }
 :root[data-theme="light"] .home-layouts::after {
-  opacity: 0.45;
+  opacity: 0.35;
 }
 :root[data-theme="glass"] .home-layouts::after {
-  opacity: 1;
+  opacity: 0.65;
 }
 
 .home-layouts button {
   position: relative;
   z-index: 1;
   justify-content: center;
-  padding: 6px 14px;
+  padding: 5px 12px;
   border-radius: 999px;
+  font-size: 12.5px;
   font-weight: 540;
   transition: color 0.22s ease, transform 0.18s var(--ease-spring);
 }
@@ -413,17 +414,20 @@
  * 2. LEFT SIDEBAR — LIQUID GLASS INDICATOR, ICON PHYSICS, SEARCH & FOOTER
  * ============================================================================ */
 .sidebar-search {
-  border-radius: 11px;
+  border-radius: 10px;
   background: var(--surface-bg);
-  border: 1px solid transparent;
+  border: 1px solid rgba(255, 255, 255, 0.06);
   transition: background 0.22s ease, border-color 0.24s ease, box-shadow 0.26s ease, transform 0.2s var(--ease-spring);
+}
+:root[data-theme="light"] .sidebar-search {
+  border-color: rgba(20, 28, 46, 0.07);
 }
 .sidebar-search:hover {
   background: var(--surface-hover);
 }
 .sidebar-search:focus-within {
   background: var(--surface-hover);
-  border-color: rgba(255, 255, 255, 0.26);
+  border-color: rgba(255, 255, 255, 0.24);
   box-shadow: 0 0 0 3px rgba(255, 59, 92, 0.14), 0 6px 18px rgba(0, 0, 0, 0.18);
   transform: translateY(-0.5px);
 }
@@ -439,7 +443,7 @@
   transform: scale(1.12) rotate(-8deg);
 }
 .sidebar-search input {
-  border-radius: 11px;
+  border-radius: 10px;
 }
 .sidebar-search input:focus,
 :root[data-theme="glass"] .sidebar-search input:focus {
@@ -449,15 +453,15 @@
 /* Floating Liquid Glass Active Capsule inside .sidebar-nav */
 .sidebar-nav {
   position: relative;
-  gap: 4px;
+  gap: 2px;
 }
 .nav-indicator {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: 40px;
-  border-radius: 12px;
+  height: 36px;
+  border-radius: 10px;
   background: var(--nav-pill-bg);
   border: 1px solid var(--nav-pill-border);
   box-shadow: var(--nav-pill-shadow);
@@ -479,13 +483,13 @@
 .nav-indicator::before {
   content: "";
   position: absolute;
-  left: 4px;
-  top: 22%;
-  bottom: 22%;
+  left: 3.5px;
+  top: 24%;
+  bottom: 24%;
   width: 3px;
   border-radius: 999px;
   background: linear-gradient(180deg, #ff6b86, #ff3b5c);
-  box-shadow: 0 0 10px rgba(255, 59, 92, 0.72);
+  box-shadow: 0 0 8px rgba(255, 59, 92, 0.68);
   transition: transform 0.28s var(--ease-spring);
 }
 .nav-indicator.is-gliding::before {
@@ -495,9 +499,9 @@
 .nav-item {
   position: relative;
   z-index: 1;
-  border-radius: 12px;
-  padding: 9.5px 12px 9.5px 14px;
-  gap: 11px;
+  border-radius: 10px;
+  padding: 8px 10px 8px 13px;
+  gap: 10px;
   transition:
     color 0.2s ease,
     background-color 0.2s ease,
@@ -586,7 +590,7 @@
 
 /* Sidebar Playlists tactile polish */
 .side-pl-btn {
-  padding: 5px 9px;
+  padding: 5.5px 9px;
   border-radius: 10px;
   border: 1px solid transparent;
   transition: background 0.2s ease, border-color 0.2s ease, color 0.18s ease, transform 0.2s var(--ease-spring), box-shadow 0.22s ease;
@@ -612,29 +616,29 @@
   font-weight: 600;
 }
 
-/* Sidebar Footer Utils micro-interactions */
-.account-row {
-  border-radius: 10px;
-  transition: background 0.2s ease, transform 0.2s var(--ease-spring);
+/* Topbar Account & Utility micro-interactions */
+.account-pill {
+  border-radius: 999px;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s var(--ease-spring);
 }
-.account-row:hover {
-  transform: translateY(-1px);
+.account-pill:hover {
+  transform: translateY(-0.5px);
 }
-.account-row:active {
+.account-pill:active {
   transform: scale(0.95);
 }
 .account-avatar {
   transition: transform 0.28s var(--ease-spring), box-shadow 0.24s ease;
 }
-.account-row:hover .account-avatar {
-  transform: scale(1.1);
-  box-shadow: 0 0 12px rgba(255, 59, 92, 0.42);
+.account-pill:hover .account-avatar {
+  transform: scale(1.08);
+  box-shadow: 0 0 10px rgba(255, 59, 92, 0.4);
 }
 
 .util-icon-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
   transition: background 0.18s ease, color 0.18s ease, transform 0.22s var(--ease-spring);
 }
 .util-icon-btn:hover {
@@ -825,9 +829,9 @@
 
 /* Smooth Play / Pause Cross-Morph (Dock & Immersive) */
 .dock-ctrl.dock-play {
-  width: 36px;
-  height: 36px;
-  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  width: 34px;
+  height: 34px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.65);
   transition: transform 0.26s var(--ease-spring), background 0.22s ease, box-shadow 0.26s ease;
 }
 .dock-ctrl.dock-play:hover {
@@ -1470,12 +1474,19 @@
   transform: translateY(-5px);
   box-shadow: 0 18px 34px rgba(0, 0, 0, 0.36);
 }
+#viewHome[data-layout="songs"] .pl-card:hover .pl-cover-wrap {
+  transform: none;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}
 .pl-card:hover .pl-cover-wrap img {
   transform: scale(1.06);
 }
 .pl-card:active .pl-cover-wrap {
   transform: translateY(-1px) scale(0.968);
   transition-duration: 0.14s;
+}
+#viewHome[data-layout="songs"] .pl-card:active .pl-cover-wrap {
+  transform: scale(0.96);
 }
 .pl-play-badge {
   transform: scale(0.68) translateY(8px);

@@ -30,8 +30,9 @@ function seekTo(sec, toast = true, flash = toast) {
   state.activeLineIndex = idx;
   // Let the wheel glide smoothly when close; only jump near target on very long seeks (>5 lines)
   if (Math.abs(idx - state.wheelPos) > 5.5) {
-    state.wheelPos = idx + (state.wheelPos < idx ? -2.2 : 2.2);
-    state.wheelVel = 0;
+    const startPos = idx + (state.wheelPos < idx ? -2.2 : 2.2);
+    if (typeof snapLyricSpringsNear === "function") snapLyricSpringsNear(idx, startPos);
+    else { state.wheelPos = startPos; state.wheelVel = 0; }
   }
   // Only flash highlight on discrete lyric-click seeks, NEVER during progress-bar scrubbing!
   if (flash) {
@@ -175,8 +176,16 @@ function bindTransport() {
   el.muteBtn.addEventListener("click", toggleMute);
   el.dockMuteBtn.addEventListener("click", toggleMute);
 
-  // Utility chips
-  el.modeToggleBtn.addEventListener("click", () => { settings.motionMode = settings.motionMode === "circular" ? "flat" : "circular"; applySettings(); });
+  // Utility chips: cycle 圆弧轮盘 -> 左对齐 -> 居中
+  el.modeToggleBtn.addEventListener("click", () => {
+    const order = ["arc", "left", "center"];
+    const cur = getLyricLayout();
+    settings.lyricLayout = order[(order.indexOf(cur) + 1) % order.length];
+    settings.motionMode = settings.lyricLayout === "arc" ? "circular" : "flat";
+    settings.lyricAlign = settings.lyricLayout === "center" ? "center" : "left";
+    state.activePreset = "";
+    applySettings();
+  });
   el.transToggleBtn.addEventListener("click", () => { settings.showTrans = !settings.showTrans; applySettings(); });
   el.vinylToggleBtn.addEventListener("click", () => { settings.coverStyle = settings.coverStyle === "vinyl" ? "cover" : "vinyl"; applySettings(); });
   el.artworkWrap.addEventListener("click", (e) => { if (!e.target.closest("#qualityBadge")) { settings.coverStyle = settings.coverStyle === "vinyl" ? "cover" : "vinyl"; applySettings(); } });

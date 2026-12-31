@@ -85,6 +85,8 @@
           <span>私人漫游</span>
         </button>
 
+        <div class="sidebar-group-label">我的音乐</div>
+
         <button class="nav-item" id="likedNavBtn">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
             <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
@@ -105,44 +107,44 @@
       <div class="sidebar-playlists" id="sidebarPlaylists">
         <div class="sidebar-hint">加载中…</div>
       </div>
-
-      <div class="sidebar-footer">
-        <button class="account-row" id="accountBtn" title="账号 / 扫码登录">
-          <span class="account-avatar" id="accountAvatar">云</span>
-          <span class="account-name" id="accountName">登录</span>
-        </button>
-        <div class="sidebar-utils">
-          <button class="util-icon-btn" id="themeBtn" title="切换主题：深色 / 浅色 / 毛玻璃">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-              <circle cx="12" cy="12" r="4"></circle>
-              <line x1="12" y1="2.5" x2="12" y2="5"></line>
-              <line x1="12" y1="19" x2="12" y2="21.5"></line>
-              <line x1="4.8" y1="4.8" x2="6.6" y2="6.6"></line>
-              <line x1="17.4" y1="17.4" x2="19.2" y2="19.2"></line>
-              <line x1="2.5" y1="12" x2="5" y2="12"></line>
-              <line x1="19" y1="12" x2="21.5" y2="12"></line>
-            </svg>
-          </button>
-          <button class="util-icon-btn" id="pinBtn" title="窗口置顶">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M12 17v5"></path>
-              <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76z"></path>
-            </svg>
-          </button>
-          <button class="util-icon-btn" id="settingsBtn" title="外观、歌词与皮肤设置">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="3"></circle>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-            </svg>
-          </button>
-        </div>
-      </div>
     </aside>
 
     <!-- ========== RIGHT MAIN CONTENT AREA ========== -->
     <div class="main-area">
-      <!-- Subtle top drag region + Windows-style caption controls (top-right) -->
+      <!-- Top drag region + unified account/utility cluster + Windows caption controls -->
       <div class="main-topbar" data-drag-region>
+        <div class="topbar-actions">
+          <button class="account-pill" id="accountBtn" title="账号 / 扫码登录">
+            <span class="account-avatar" id="accountAvatar">云</span>
+            <span class="account-name" id="accountName">登录</span>
+          </button>
+          <div class="topbar-utils">
+            <button class="util-icon-btn" id="themeBtn" title="切换主题：深色 / 浅色 / 毛玻璃" aria-label="切换主题">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4"></circle>
+                <line x1="12" y1="2.5" x2="12" y2="5"></line>
+                <line x1="12" y1="19" x2="12" y2="21.5"></line>
+                <line x1="4.8" y1="4.8" x2="6.6" y2="6.6"></line>
+                <line x1="17.4" y1="17.4" x2="19.2" y2="19.2"></line>
+                <line x1="2.5" y1="12" x2="5" y2="12"></line>
+                <line x1="19" y1="12" x2="21.5" y2="12"></line>
+              </svg>
+            </button>
+            <button class="util-icon-btn" id="pinBtn" title="窗口置顶" aria-label="窗口置顶">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 17v5"></path>
+                <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V6h1a2 2 0 0 0 0-4H8a2 2 0 0 0 0 4h1v4.76z"></path>
+              </svg>
+            </button>
+            <button class="util-icon-btn" id="settingsBtn" title="外观、歌词与皮肤设置" aria-label="设置">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"></circle>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+              </svg>
+            </button>
+          </div>
+          <span class="topbar-divider" aria-hidden="true"></span>
+        </div>
         <div class="win-controls" aria-label="窗口控制">
           <button class="win-btn win-min" id="winMinBtn" title="最小化" aria-label="最小化">
             <svg viewBox="0 0 12 12" width="11" height="11"><line x1="1.5" y1="6" x2="10.5" y2="6" stroke="currentColor" stroke-width="1.2"/></svg>
@@ -460,7 +462,7 @@
           </div>
 
           <div class="left-utility-row">
-            <button class="mini-chip active" id="modeToggleBtn"><span class="chip-dot"></span><span id="modeLabel">圆弧轮盘</span></button>
+            <button class="mini-chip active" id="modeToggleBtn" title="切换歌词排版：圆弧轮盘 / 左对齐 / 居中"><span class="chip-dot"></span><span id="modeLabel">圆弧轮盘</span></button>
             <button class="mini-chip active" id="transToggleBtn"><span>译</span></button>
           </div>
         </aside>
@@ -524,13 +526,16 @@
             <button class="qlp-chip-sm" data-qlp-preset="prism"><i class="style-dot dot-prism"></i><span>幻彩</span></button>
           </div>
           <div class="qlp-seg-row">
-            <div class="mini-seg qlp-seg" data-setting="motionMode">
-              <button data-val="circular">圆弧</button>
-              <button data-val="flat">平面</button>
-            </div>
-            <div class="mini-seg qlp-seg" data-setting="lyricAlign">
-              <button data-val="left">靠左</button>
+            <div class="mini-seg qlp-seg qlp-seg-3" data-setting="lyricLayout">
+              <button data-val="arc">圆弧</button>
+              <button data-val="left">左对齐</button>
               <button data-val="center">居中</button>
+            </div>
+          </div>
+          <div class="qlp-seg-row">
+            <div class="mini-seg qlp-seg" data-setting="lyricScrollMode">
+              <button data-val="spring">阶梯弹性</button>
+              <button data-val="smooth">经典平滑</button>
             </div>
           </div>
           <label class="qlp-slider">
@@ -647,13 +652,6 @@
                 <button data-val="750">加粗</button>
               </div>
             </div>
-            <div class="seg-row">
-              <span>对齐</span>
-              <div class="mini-seg" data-setting="lyricAlign">
-                <button data-val="left" class="active">靠左</button>
-                <button data-val="center">居中</button>
-              </div>
-            </div>
             <div class="switch-row">
               <span>显示双语译文</span>
               <label class="apple-switch"><input type="checkbox" id="optShowTrans" checked /><span class="switch-track"></span></label>
@@ -698,12 +696,20 @@
           </div>
 
           <div class="setting-group">
-            <div class="group-title">圆弧轮盘与动效</div>
+            <div class="group-title">排版与动效</div>
             <div class="seg-row">
-              <span>模式</span>
-              <div class="mini-seg" data-setting="motionMode">
-                <button data-val="circular" class="active">圆弧轮盘</button>
-                <button data-val="flat">平面平滑</button>
+              <span>排版</span>
+              <div class="mini-seg" data-setting="lyricLayout">
+                <button data-val="arc" class="active">圆弧</button>
+                <button data-val="left">左对齐</button>
+                <button data-val="center">居中</button>
+              </div>
+            </div>
+            <div class="seg-row">
+              <span>滚动</span>
+              <div class="mini-seg" data-setting="lyricScrollMode">
+                <button data-val="spring" class="active">阶梯弹性</button>
+                <button data-val="smooth">经典平滑</button>
               </div>
             </div>
             <label class="slider-row" id="rowArcCurve">
@@ -714,7 +720,7 @@
               <div class="row-head"><span>行距</span><span class="val-badge" id="valLineSpacing">100%</span></div>
               <input type="range" id="optLineSpacing" min="0.75" max="1.45" step="0.05" value="1" />
             </label>
-            <div class="switch-row">
+            <div class="switch-row" id="rowShowOrbit">
               <span>显示圆弧轨道</span>
               <label class="apple-switch"><input type="checkbox" id="optShowOrbit" checked /><span class="switch-track"></span></label>
             </div>

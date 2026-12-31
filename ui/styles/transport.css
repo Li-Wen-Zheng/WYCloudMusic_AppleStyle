@@ -10,7 +10,7 @@
   backdrop-filter: blur(20px) saturate(1.5);
   -webkit-backdrop-filter: blur(20px) saturate(1.5);
   contain: layout style;
-  padding-inline: clamp(16px, 2vw, 28px);
+  padding-inline: 18px 22px;
   display: grid;
   grid-template-columns: minmax(210px, 1fr) minmax(300px, 1.55fr) minmax(210px, 1fr);
   align-items: center;
@@ -28,13 +28,20 @@
   box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 :root[data-theme="glass"] .sidebar-search {
-  background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(255, 255, 255, 0.18);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.085);
+  border-color: rgba(255, 255, 255, 0.11);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
 }
 :root[data-theme="glass"] .sidebar-search:hover,
 :root[data-theme="glass"] .sidebar-search:focus-within {
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.15);
+}
+:root[data-theme="glass"] .account-pill:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+}
+:root[data-theme="glass"] #viewHome[data-layout="songs"] .pl-card:hover {
+  background: rgba(255, 255, 255, 0.1);
 }
 :root[data-theme="glass"] .sidebar-search input:focus { box-shadow: none; }
 :root[data-theme="glass"] .nav-item.active svg { color: #ff8aa0; }
@@ -141,7 +148,7 @@
 .dock-title { font-size: 13.5px; font-weight: 620; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; letter-spacing: -0.01em; }
 .dock-artist { font-size: 11.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
 
-.dock-center { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; width: 100%; }
+.dock-center { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; width: 100%; }
 .dock-btns { display: flex; align-items: center; gap: 8px; }
 
 .dock-ctrl {
@@ -195,7 +202,7 @@
 .dock-track {
   position: relative;
   flex: 1;
-  height: 16px;
+  height: 14px;
   display: flex;
   align-items: center;
   cursor: pointer;
@@ -240,7 +247,7 @@
 .dock-track.dragging .dock-knob { opacity: 1; transform: translate3d(var(--knob-x, -5px), -50%, 0) scale(1); }
 
 .dock-right { display: flex; align-items: center; justify-content: flex-end; gap: 3px; }
-.dock-vol { display: flex; align-items: center; gap: 4px; margin-left: 2px; }
+.dock-vol { display: flex; align-items: center; gap: 5px; margin-left: 6px; }
 .dock-vol-track {
   position: relative;
   width: 84px;
@@ -413,7 +420,8 @@
 .immersive-overlay.settings-open .orbit-ring { left: -668px; }
 .immersive-overlay.settings-open .orbit-indicator { left: 52px; }
 .immersive-overlay.settings-open .lyric-line { left: 64px; right: 16px; padding-right: 32px; }
-.immersive-overlay.settings-open .lyrics-stage.flat-mode .lyric-line { left: 14px; right: 16px; }
+.immersive-overlay.settings-open .lyrics-stage.flat-mode .lyric-line { left: 14px; right: 16px; padding-right: 48px; }
+.immersive-overlay.settings-open .lyrics-stage.align-center .lyric-line { left: 16px; right: 16px; padding-left: 16px; padding-right: 16px; }
 
 .left-panel {
   display: flex;

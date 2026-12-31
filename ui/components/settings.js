@@ -78,17 +78,23 @@ function applySettings(persist = true, scope = "all", changedKey = "") {
   state.cachedBgTintKey = "";
   updateLyricGlowVars();
 
-  el.lyricsStage.classList.toggle("align-center", settings.lyricAlign === "center");
+  const layout = getLyricLayout();
+  settings.lyricLayout = layout;
+  settings.motionMode = layout === "arc" ? "circular" : "flat";
+  settings.lyricAlign = layout === "center" ? "center" : "left";
+
+  el.lyricsStage.classList.toggle("layout-left", layout === "left");
+  el.lyricsStage.classList.toggle("align-center", layout === "center");
   el.lyricsStage.classList.toggle("hide-trans", !settings.showTrans);
-  el.lyricsStage.classList.toggle("flat-mode", settings.motionMode === "flat");
+  el.lyricsStage.classList.toggle("flat-mode", layout !== "arc");
   el.lyricsStage.classList.toggle("no-glow", !settings.glowEnabled);
-  el.lyricsStage.classList.toggle("whole-line-mode", !settings.wordHighlight);
+  syncWholeLineModeClass();
   el.lyricsStage.classList.toggle("hide-hover-time", !settings.showHoverTime);
-  const showOrbit = settings.motionMode === "circular" && settings.showOrbit && settings.lyricAlign !== "center";
+  const showOrbit = layout === "arc" && settings.showOrbit;
   el.orbitRing.classList.toggle("hidden", !showOrbit);
   el.orbitIndicator.classList.toggle("hidden", !showOrbit);
-  el.modeLabel.textContent = settings.motionMode === "circular" ? "圆弧轮盘" : "平面平滑";
-  el.modeToggleBtn.classList.toggle("active", settings.motionMode === "circular");
+  el.modeLabel.textContent = { arc: "圆弧轮盘", left: "左对齐", center: "居中对齐" }[layout] || "圆弧轮盘";
+  el.modeToggleBtn.classList.add("active");
   el.transToggleBtn.classList.toggle("active", settings.showTrans);
   el.artworkWrap.classList.toggle("vinyl-mode", settings.coverStyle === "vinyl");
   el.vinylToggleBtn.classList.toggle("active", settings.coverStyle === "vinyl");
@@ -111,7 +117,8 @@ function applySettings(persist = true, scope = "all", changedKey = "") {
   el.optWordHighlight.checked = settings.wordHighlight;
   el.optWordLift.checked = settings.wordLift;
   el.optArcCurve.value = settings.arcCurve; el.valArcCurve.textContent = Number(settings.arcCurve).toFixed(2);
-  el.rowArcCurve.classList.toggle("disabled", settings.motionMode === "flat");
+  el.rowArcCurve.classList.toggle("disabled", layout !== "arc");
+  el.rowShowOrbit?.classList.toggle("disabled", layout !== "arc");
   el.optLineSpacing.value = settings.lineSpacing; el.valLineSpacing.textContent = `${Math.round(settings.lineSpacing * 100)}%`;
   el.optShowOrbit.checked = settings.showOrbit;
   el.optShowHoverTime.checked = settings.showHoverTime;
@@ -124,7 +131,11 @@ function applySettings(persist = true, scope = "all", changedKey = "") {
   if (el.qlpLineSpacing) { el.qlpLineSpacing.value = settings.lineSpacing; el.qlpValLineSpacing.textContent = `${Math.round(settings.lineSpacing * 100)}%`; }
   if (el.qlpGlowIntensity) el.qlpGlowIntensity.value = settings.glowIntensity;
   if (el.qlpGlowExtra) el.qlpGlowExtra.classList.toggle("disabled", !settings.glowEnabled);
-  el.qlpToggleBtns.forEach((b) => b.classList.toggle("active", !!settings[b.dataset.qlpToggle]));
+  el.qlpToggleBtns.forEach((b) => {
+    const k = b.dataset.qlpToggle;
+    b.classList.toggle("active", !!settings[k]);
+    if (k === "showOrbit") b.classList.toggle("disabled", layout !== "arc");
+  });
   el.qlpPresetBtns.forEach((b) => b.classList.toggle("active", b.dataset.qlpPreset === settings.lyricStyle));
   el.presetBtns.forEach((b) => b.classList.toggle("active", b.dataset.preset === settings.lyricStyle));
   syncAllRangeFills();
@@ -302,6 +313,9 @@ function bindSettings() {
     settings[k] = !settings[k];
     state.activePreset = "";
     applySettings();
+    if (k === "wordHighlight" && settings.wordHighlight && !trackHasWordTiming()) {
+      showToast("当前歌词无词级时间戳，自动保持整行高亮");
+    }
   }));
   el.quickLyricToggleBtn?.addEventListener("click", (e) => { e.stopPropagation(); toggleQuickPanel(); });
   el.quickLyricPanel?.addEventListener("click", (e) => e.stopPropagation());
@@ -316,6 +330,7 @@ function bindSettings() {
     state.activePreset = "apple";
     const {outputEngine,nativeDevice,webDevice,smooth,normalize,fade,eq,audioLevel,playbackRate} = settings;
     Object.assign(settings, DEFAULT_SETTINGS,{outputEngine,nativeDevice,webDevice,smooth,normalize,fade,eq,audioLevel,playbackRate});
+    if (typeof syncLyricScrollMode === "function") syncLyricScrollMode();
     applyHomeLayout(settings.homeLayout);
     applySettings();
     showToast("已恢复默认设置");
@@ -400,7 +415,14 @@ function bindSettings() {
   });
 
   const bindRange = (n, k, fl = true, scope = "visual") => n?.addEventListener("input", () => { settings[k] = fl ? parseFloat(n.value) : parseInt(n.value, 10); state.activePreset = ""; applySettings(true, scope, k); });
-  const bindCheck = (n, k) => n?.addEventListener("change", () => { settings[k] = n.checked; state.activePreset = ""; applySettings(); });
+  const bindCheck = (n, k) => n?.addEventListener("change", () => {
+    settings[k] = n.checked;
+    state.activePreset = "";
+    applySettings();
+    if (k === "wordHighlight" && settings.wordHighlight && !trackHasWordTiming()) {
+      showToast("当前歌词无词级时间戳，自动保持整行高亮");
+    }
+  });
   bindRange(el.qlpFontSize, "fontSize", false, "layout");
   bindRange(el.qlpLetterSpacing, "letterSpacing", true, "layout");
   bindRange(el.qlpLineSpacing, "lineSpacing", true, "layout");
@@ -425,7 +447,16 @@ function bindSettings() {
   el.miniSegs.forEach((seg) => seg.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
     if (seg.dataset.setting === "audioLevel") return changeQuality(b.dataset.val);
     settings[seg.dataset.setting] = b.dataset.val;
-    if (seg.dataset.setting === "motionMode" || seg.dataset.setting === "lyricAlign" || seg.dataset.setting === "glowColorMode") state.activePreset = "";
+    if (seg.dataset.setting === "lyricLayout") {
+      settings.motionMode = b.dataset.val === "arc" ? "circular" : "flat";
+      settings.lyricAlign = b.dataset.val === "center" ? "center" : "left";
+      state.activePreset = "";
+    } else if (seg.dataset.setting === "lyricScrollMode") {
+      if (typeof syncLyricScrollMode === "function") syncLyricScrollMode();
+      showToast(`歌词滚动：${b.dataset.val === "smooth" ? "经典平滑" : "阶梯弹性"}`, 1100);
+    } else if (seg.dataset.setting === "motionMode" || seg.dataset.setting === "lyricAlign" || seg.dataset.setting === "glowColorMode") {
+      state.activePreset = "";
+    }
     applySettings();
   })));
 
